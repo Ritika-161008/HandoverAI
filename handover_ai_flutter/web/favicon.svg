@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <rect width="100" height="100" rx="26" fill="#342820"/>
+  <g transform="rotate(-20 50 50)">
+    <!-- Outgoing shift arc (Burnt Terracotta) -->
+    <path
+      d="M 25.95 67.20 A 21 21 0 1 1 58.46 45.28"
+      stroke="#B8795B"
+      stroke-width="10"
+      stroke-linecap="round"
+    />
+    <!-- Incoming shift arc (Muted Sage) -->
+    <path
+      d="M 74.05 32.80 A 21 21 0 1 1 41.54 54.72"
+      stroke="#7D8B70"
+      stroke-width="10"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

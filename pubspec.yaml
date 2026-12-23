@@ -1,0 +1,11 @@
+name: _
+publish_to: none
+
+environment:
+  sdk: '^3.12.2'
+
+workspace:
+  - handover_ai_client
+  - handover_ai_server
+  - handover_ai_flutter
+

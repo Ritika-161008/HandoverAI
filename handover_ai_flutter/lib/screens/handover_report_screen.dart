@@ -1,0 +1,583 @@
+// Serverpod's Flutter packages still build on package:flutter/material.dart.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../models/handover_models.dart';
+import '../state/handover_store.dart';
+import '../theme/app_theme.dart';
+import '../widgets/brand_mark.dart';
+import '../widgets/common_widgets.dart';
+
+class HandoverReportScreen extends StatelessWidget {
+  const HandoverReportScreen({
+    super.key,
+    required this.store,
+    required this.report,
+    required this.backLabel,
+    required this.onBack,
+    required this.onOpenTasks,
+  });
+
+  final HandoverStore store;
+  final HandoverReport report;
+  final String backLabel;
+  final VoidCallback onBack;
+  final VoidCallback onOpenTasks;
+
+  Future<void> _openEditDialog(BuildContext context) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => _EditReportDialog(store: store, report: report),
+    );
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Report changes saved locally in memory.'),
+        ),
+      );
+    }
+  }
+
+  void _approveReport(BuildContext context) {
+    store.approveReport(report.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Handover report approved locally.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final linkedTasks = store.tasksForReport(report.id);
+    final isWide = MediaQuery.sizeOf(context).width >= 680;
+    final isApproved = report.status == ReportStatus.approved;
+
+    return ResponsivePageBody(
+      maxWidth: 860,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: Text(backLabel),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SurfaceCard(
+            padding: EdgeInsets.all(isWide ? 28 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ReportStatusBadge(status: report.status),
+                    PriorityBadge(priority: report.priority),
+                    if (report.isLocalDraft)
+                      PillBadge(
+                        label: 'Local draft',
+                        backgroundColor: AppColors.terracottaTint,
+                        foregroundColor: AppColors.darkClay,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    const ContinuousLoopMark(size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        report.shiftTransitionLabel,
+                        style: isWide
+                            ? textTheme.headlineLarge
+                            : textTheme.headlineMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${HandoverStore.restaurantName} · Prepared by '
+                  '${report.employeeName} · ${formatShortDate(report.date)}',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _openEditDialog(context),
+                      style: AppButtonStyles.secondary(context),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit'),
+                    ),
+                    if (isApproved)
+                      OutlinedButton.icon(
+                        onPressed: null,
+                        icon: const Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: AppColors.mutedSage,
+                        ),
+                        label: const Text('Approved'),
+                        style: OutlinedButton.styleFrom(
+                          disabledForegroundColor: AppColors.deepOlive,
+                          backgroundColor: AppColors.sageTint,
+                          side: BorderSide(
+                            color: AppColors.mutedSage.withValues(alpha: 0.35),
+                          ),
+                        ),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: () => _approveReport(context),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text('Approve'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (report.isLocalDraft) ...[
+            const SizedBox(height: AppSpacing.md),
+            const PreviewNoticeBanner(
+              message:
+                  'This draft was organized locally from your shift notes. '
+                  'AI summarization and Serverpod cloud persistence are not connected yet.',
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          _ReportSectionCard(
+            title: 'Summary',
+            icon: Icons.notes_rounded,
+            child: Text(
+              report.summary,
+              style: textTheme.bodyLarge?.copyWith(
+                color: AppColors.textPrimary,
+                height: 1.6,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _ReportSectionCard(
+            title: 'Completed items',
+            icon: Icons.check_circle_outline_rounded,
+            iconColor: AppColors.sageDark,
+            child: report.completedItems.isEmpty
+                ? Text(
+                    'No completed items listed.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                : _BulletedList(
+                    items: report.completedItems,
+                    bulletIcon: Icons.check_rounded,
+                    bulletColor: AppColors.deepOlive,
+                    bulletBg: AppColors.sageTint,
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _ReportSectionCard(
+            title: 'Pending tasks',
+            icon: Icons.checklist_rounded,
+            iconColor: AppColors.primaryDark,
+            action: TextButton(
+              onPressed: onOpenTasks,
+              child: const Text('Open Tasks'),
+            ),
+            child: linkedTasks.isEmpty
+                ? Text(
+                    'No pending tasks attached to this handover.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (var i = 0; i < linkedTasks.length; i++) ...[
+                        _ReportTaskRow(
+                          task: linkedTasks[i],
+                          onStatusChanged: (status) =>
+                              store.updateTaskStatus(linkedTasks[i].id, status),
+                        ),
+                        if (i < linkedTasks.length - 1)
+                          const Divider(height: 22),
+                      ],
+                    ],
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _ReportSectionCard(
+            title: 'Risks & important notes',
+            icon: Icons.priority_high_rounded,
+            iconColor: AppColors.darkClay,
+            backgroundColor: AppColors.softWhite,
+            borderColor: report.risksAndNotes.isNotEmpty
+                ? AppColors.burntTerracotta.withValues(alpha: 0.45)
+                : AppColors.warmBeige,
+            child: report.risksAndNotes.isEmpty
+                ? Text(
+                    'No risks or alerts flagged.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                : _BulletedList(
+                    items: report.risksAndNotes,
+                    bulletIcon: Icons.priority_high_rounded,
+                    bulletColor: AppColors.darkClay,
+                    bulletBg: AppColors.darkClayTint,
+                  ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _ReportSectionCard(
+            title: 'Next-shift instructions',
+            icon: Icons.arrow_forward_rounded,
+            iconColor: AppColors.darkClay,
+            child: report.nextShiftInstructions.isEmpty
+                ? Text(
+                    'No special instructions for the incoming shift.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                : _BulletedList(
+                    items: report.nextShiftInstructions,
+                    bulletIcon: Icons.arrow_forward_rounded,
+                    bulletColor: AppColors.darkClay,
+                    bulletBg: AppColors.terracottaTint,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportSectionCard extends StatelessWidget {
+  const _ReportSectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.iconColor = AppColors.textSecondary,
+    this.backgroundColor = AppColors.surface,
+    this.borderColor = AppColors.border,
+    this.action,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color iconColor;
+  final Color backgroundColor;
+  final Color borderColor;
+  final Widget? action;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      backgroundColor: backgroundColor,
+      borderColor: borderColor,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 19, color: iconColor),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ?action,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _BulletedList extends StatelessWidget {
+  const _BulletedList({
+    required this.items,
+    required this.bulletIcon,
+    required this.bulletColor,
+    required this.bulletBg,
+  });
+
+  final List<String> items;
+  final IconData bulletIcon;
+  final Color bulletColor;
+  final Color bulletBg;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                margin: const EdgeInsets.only(top: 1),
+                decoration: BoxDecoration(
+                  color: bulletBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(bulletIcon, size: 13, color: bulletColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  items[i],
+                  style: textTheme.bodyMedium?.copyWith(height: 1.55),
+                ),
+              ),
+            ],
+          ),
+          if (i < items.length - 1) const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _ReportTaskRow extends StatelessWidget {
+  const _ReportTaskRow({
+    required this.task,
+    required this.onStatusChanged,
+  });
+
+  final HandoverTask task;
+  final ValueChanged<TaskStatus> onStatusChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final isDone = task.status == TaskStatus.completed;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                task.title,
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  decoration: isDone ? TextDecoration.lineThrough : null,
+                  color: isDone ? AppColors.textMuted : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  PriorityBadge(priority: task.priority),
+                  CategoryBadge(category: task.category),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        PopupMenuButton<TaskStatus>(
+          tooltip: 'Update task status',
+          initialValue: task.status,
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          onSelected: onStatusChanged,
+          itemBuilder: (context) => [
+            for (final status in TaskStatus.values)
+              PopupMenuItem(
+                value: status,
+                child: Text(status.label),
+              ),
+          ],
+          child: TaskStatusBadge(status: task.status),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditReportDialog extends StatefulWidget {
+  const _EditReportDialog({required this.store, required this.report});
+
+  final HandoverStore store;
+  final HandoverReport report;
+
+  @override
+  State<_EditReportDialog> createState() => _EditReportDialogState();
+}
+
+class _EditReportDialogState extends State<_EditReportDialog> {
+  late final TextEditingController _summaryController;
+  late final TextEditingController _completedController;
+  late final TextEditingController _risksController;
+  late final TextEditingController _nextController;
+  late TaskPriority _priority;
+
+  @override
+  void initState() {
+    super.initState();
+    _summaryController = TextEditingController(text: widget.report.summary);
+    _completedController = TextEditingController(
+      text: widget.report.completedItems.join('\n'),
+    );
+    _risksController = TextEditingController(
+      text: widget.report.risksAndNotes.join('\n'),
+    );
+    _nextController = TextEditingController(
+      text: widget.report.nextShiftInstructions.join('\n'),
+    );
+    _priority = widget.report.priority;
+  }
+
+  @override
+  void dispose() {
+    _summaryController.dispose();
+    _completedController.dispose();
+    _risksController.dispose();
+    _nextController.dispose();
+    super.dispose();
+  }
+
+  List<String> _splitLines(String text) => text
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+
+  void _save() {
+    widget.store.updateReport(
+      id: widget.report.id,
+      summary: _summaryController.text,
+      completedItems: _splitLines(_completedController.text),
+      risksAndNotes: _splitLines(_risksController.text),
+      nextShiftInstructions: _splitLines(_nextController.text),
+      priority: _priority,
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      title: Text('Edit handover report', style: textTheme.headlineSmall),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Overall priority', style: textTheme.labelMedium),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<TaskPriority>(
+                initialValue: _priority,
+                dropdownColor: AppColors.surface,
+                items: [
+                  for (final priority in TaskPriority.values)
+                    DropdownMenuItem(
+                      value: priority,
+                      child: Text('${priority.label} priority'),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _priority = value);
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text('Summary', style: textTheme.labelMedium),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _summaryController,
+                minLines: 3,
+                maxLines: 5,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Completed items (one per line)',
+                style: textTheme.labelMedium,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _completedController,
+                minLines: 3,
+                maxLines: 6,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Risks & important notes (one per line)',
+                style: textTheme.labelMedium,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _risksController,
+                minLines: 2,
+                maxLines: 5,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Next-shift instructions (one per line)',
+                style: textTheme.labelMedium,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _nextController,
+                minLines: 2,
+                maxLines: 5,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: const Text('Save changes'),
+        ),
+      ],
+    );
+  }
+}

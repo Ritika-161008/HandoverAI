@@ -1,0 +1,30 @@
+services:
+  # Development services
+  postgres:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "8090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: handover_ai
+      POSTGRES_PASSWORD: "VQoqPxO0zPXQMM3e1i-EAhl96wUkhqtM"
+    volumes:
+      - handover_ai_data:/var/lib/postgresql/data
+
+
+  # Test services
+  postgres_test:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "9090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: handover_ai_test
+      POSTGRES_PASSWORD: "0hxi9tbRTwSZx21LGrYXhP0YoNc8c6De"
+    volumes:
+      - handover_ai_test_data:/var/lib/postgresql/data
+
+
+volumes:
+  handover_ai_data:
+  handover_ai_test_data:
