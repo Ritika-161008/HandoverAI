@@ -7,7 +7,13 @@ import '../client.dart';
 
 class SignInScreen extends StatefulWidget {
   final Widget child;
-  const SignInScreen({super.key, required this.child});
+  final VoidCallback? onAuthenticated;
+
+  const SignInScreen({
+    super.key,
+    required this.child,
+    this.onAuthenticated,
+  });
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -15,12 +21,21 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   bool _isSignedIn = false;
+  bool _didNotifyAuthenticated = false;
+  bool _shouldShowSuccessSnackbar = false;
+  bool _successSnackbarScheduled = false;
+  bool _didShowSuccessSnackbar = false;
 
   @override
   void initState() {
     super.initState();
     client.auth.authInfoListenable.addListener(_updateSignedInState);
     _isSignedIn = client.auth.isAuthenticated;
+    if (_isSignedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _notifyAuthenticated();
+      });
+    }
   }
 
   @override
@@ -30,8 +45,55 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   void _updateSignedInState() {
-    setState(() {
-      _isSignedIn = client.auth.isAuthenticated;
+    final isSignedIn = client.auth.isAuthenticated;
+    if (_isSignedIn != isSignedIn) {
+      setState(() {
+        _isSignedIn = isSignedIn;
+      });
+    }
+    if (isSignedIn) {
+      _notifyAuthenticated();
+      _showSuccessSnackbarAfterDestinationBuild();
+    }
+  }
+
+  void _notifyAuthenticated() {
+    if (_didNotifyAuthenticated) return;
+    _didNotifyAuthenticated = true;
+    widget.onAuthenticated?.call();
+  }
+
+  void _onSignInAuthenticated() {
+    _shouldShowSuccessSnackbar = true;
+    _showSuccessSnackbarAfterDestinationBuild();
+  }
+
+  void _showSuccessSnackbarAfterDestinationBuild() {
+    if (!_shouldShowSuccessSnackbar ||
+        !_isSignedIn ||
+        _successSnackbarScheduled ||
+        _didShowSuccessSnackbar) {
+      return;
+    }
+
+    _successSnackbarScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _successSnackbarScheduled = false;
+      if (!mounted || !_isSignedIn || !_shouldShowSuccessSnackbar) return;
+
+      _shouldShowSuccessSnackbar = false;
+      _didShowSuccessSnackbar = true;
+      final colors = Theme.of(context).colorScheme;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'User authenticated.',
+            style: TextStyle(color: colors.onPrimaryContainer),
+          ),
+          backgroundColor: colors.primaryContainer,
+          duration: const Duration(seconds: 5),
+        ),
+      );
     });
   }
 
@@ -44,13 +106,7 @@ class _SignInScreenState extends State<SignInScreen> {
         : Center(
             child: SignInWidget(
               client: client,
-              onAuthenticated: () {
-                context.showSnackBar(
-                  message: 'User authenticated.',
-                  backgroundColor: colors.primaryContainer,
-                  foregroundColor: colors.onPrimaryContainer,
-                );
-              },
+              onAuthenticated: _onSignInAuthenticated,
               onError: (error) {
                 context.showSnackBar(
                   message: 'Authentication failed: $error',

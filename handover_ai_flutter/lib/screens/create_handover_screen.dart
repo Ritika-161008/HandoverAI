@@ -148,8 +148,8 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
             const SizedBox(height: AppSpacing.lg),
             const PreviewNoticeBanner(
               message:
-                  'Generate Report organizes your notes into sections locally in memory. '
-                  'No AI call or database save is performed yet.',
+                  'Generate Report organizes notes with transparent rules. '
+                  'Approve the report to save it and its tasks to your account.',
             ),
             const SizedBox(height: AppSpacing.lg),
             SurfaceCard(
@@ -251,8 +251,8 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Write one note per line. Tip: start lines with Done:, Risk:, or Next: '
-                    'to group them automatically into the draft report.',
+                    'Write one note per line. Start lines with Done:, Risk:, or Next: '
+                    'to organize them into the draft report.',
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary,
                     ),

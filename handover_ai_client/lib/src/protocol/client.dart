@@ -13,6 +13,16 @@
 import 'dart:async' as _ida;
 import 'package:handover_ai_client/src/protocol/greetings/greeting.dart'
     as _i8l6cn92;
+import 'package:handover_ai_client/src/protocol/handovers/handover.dart'
+    as _iwgjg9y6;
+import 'package:handover_ai_client/src/protocol/handovers/handover_record.dart'
+    as _iwgmsq0f;
+import 'package:handover_ai_client/src/protocol/handovers/handover_submission.dart'
+    as _iv5o5k6t;
+import 'package:handover_ai_client/src/protocol/handovers/handover_task.dart'
+    as _i7b99ejo;
+import 'package:handover_ai_client/src/protocol/handovers/handover_task_input.dart'
+    as _idpm73e7;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
@@ -370,6 +380,119 @@ class EndpointGreeting extends _isc.EndpointRef {
       );
 }
 
+/// {@category Endpoint}
+class EndpointHandover extends _isc.EndpointRef {
+  EndpointHandover(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'handover';
+
+  /// Saves an approved handover to the database.
+  _ida.Future<_iwgjg9y6.Handover> createHandover(
+    String title,
+    String shiftName,
+    String sourceText,
+    String summary,
+  ) => caller.callServerEndpoint<_iwgjg9y6.Handover>(
+    'handover',
+    'createHandover',
+    {
+      'title': title,
+      'shiftName': shiftName,
+      'sourceText': sourceText,
+      'summary': summary,
+    },
+  );
+
+  /// Saves a report and its extracted tasks and risks as one database change.
+  _ida.Future<_iwgmsq0f.HandoverRecord> approveHandover(
+    _iv5o5k6t.HandoverSubmission submission,
+  ) => caller.callServerEndpoint<_iwgmsq0f.HandoverRecord>(
+    'handover',
+    'approveHandover',
+    {'submission': submission},
+  );
+
+  /// Retrieves all handovers belonging to the current user.
+  _ida.Future<List<_iwgjg9y6.Handover>> getHandovers() =>
+      caller.callServerEndpoint<List<_iwgjg9y6.Handover>>(
+        'handover',
+        'getHandovers',
+        {},
+      );
+
+  /// Retrieves handovers with their associated tasks and risks.
+  _ida.Future<List<_iwgmsq0f.HandoverRecord>> getHandoverRecords() =>
+      caller.callServerEndpoint<List<_iwgmsq0f.HandoverRecord>>(
+        'handover',
+        'getHandoverRecords',
+        {},
+      );
+
+  /// Retrieves one handover belonging to the current user.
+  _ida.Future<_iwgjg9y6.Handover?> getHandoverById(int id) =>
+      caller.callServerEndpoint<_iwgjg9y6.Handover?>(
+        'handover',
+        'getHandoverById',
+        {'id': id},
+      );
+
+  /// Lists all tasks belonging to the current user.
+  _ida.Future<List<_i7b99ejo.HandoverTask>> getTasks() =>
+      caller.callServerEndpoint<List<_i7b99ejo.HandoverTask>>(
+        'handover',
+        'getTasks',
+        {},
+      );
+
+  /// Creates an unassigned task without inventing a handover or deadline.
+  _ida.Future<_i7b99ejo.HandoverTask> createTask(
+    _idpm73e7.HandoverTaskInput input, {
+    int? handoverId,
+  }) => caller.callServerEndpoint<_i7b99ejo.HandoverTask>(
+    'handover',
+    'createTask',
+    {
+      'input': input,
+      'handoverId': handoverId,
+    },
+  );
+
+  /// Changes a task status only when the task belongs to the current user.
+  _ida.Future<_i7b99ejo.HandoverTask> updateTaskStatus(
+    int id,
+    String status,
+  ) => caller.callServerEndpoint<_i7b99ejo.HandoverTask>(
+    'handover',
+    'updateTaskStatus',
+    {
+      'id': id,
+      'status': status,
+    },
+  );
+
+  /// Persists edits to a report while keeping its original source notes intact.
+  _ida.Future<_iwgmsq0f.HandoverRecord> updateHandover(
+    int id,
+    String summary,
+    List<String> completedItems,
+    List<String> risks,
+    List<String> nextShiftInstructions,
+    String priority,
+  ) => caller.callServerEndpoint<_iwgmsq0f.HandoverRecord>(
+    'handover',
+    'updateHandover',
+    {
+      'id': id,
+      'summary': summary,
+      'completedItems': completedItems,
+      'risks': risks,
+      'nextShiftInstructions': nextShiftInstructions,
+      'priority': priority,
+    },
+  );
+}
+
 class Modules {
   Modules(Client client) : _client = client;
 
@@ -414,6 +537,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointGreeting greeting = EndpointGreeting(this);
 
+  late final EndpointHandover handover = EndpointHandover(this);
+
   late final Modules modules = Modules(this);
 
   @override
@@ -421,6 +546,7 @@ class Client extends _isc.ServerpodClientShared {
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
     'greeting': greeting,
+    'handover': handover,
   };
 
   @override

@@ -11,13 +11,33 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:handover_ai_client/src/protocol/handovers/handover.dart'
+    as _iwgjg9y6;
+import 'package:handover_ai_client/src/protocol/handovers/handover_record.dart'
+    as _iwgmsq0f;
+import 'package:handover_ai_client/src/protocol/handovers/handover_task.dart'
+    as _i7b99ejo;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     as _iaic;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'greetings/greeting.dart' as _izw8z7ou;
+import 'handovers/handover.dart' as _i84nzbc9;
+import 'handovers/handover_record.dart' as _izz00a67;
+import 'handovers/handover_risk.dart' as _i4eg7z7r;
+import 'handovers/handover_risk_input.dart' as _iwpsg4h7;
+import 'handovers/handover_submission.dart' as _i1ckunpr;
+import 'handovers/handover_task.dart' as _i7jo7ahl;
+import 'handovers/handover_task_input.dart' as _iiy82ejw;
 export 'greetings/greeting.dart';
+export 'handovers/handover.dart';
+export 'handovers/handover_record.dart';
+export 'handovers/handover_risk.dart';
+export 'handovers/handover_risk_input.dart';
+export 'handovers/handover_submission.dart';
+export 'handovers/handover_task.dart';
+export 'handovers/handover_task_input.dart';
 export 'client.dart';
 
 class Protocol extends _isc.SerializationManager
@@ -34,13 +54,45 @@ class Protocol extends _isc.SerializationManager
         this,
         types: const [
           _isc.getType<_izw8z7ou.Greeting>,
+          _isc.getType<_i84nzbc9.Handover>,
+          _isc.getType<_izz00a67.HandoverRecord>,
+          _isc.getType<_i4eg7z7r.HandoverRisk>,
+          _isc.getType<_iwpsg4h7.HandoverRiskInput>,
+          _isc.getType<_i1ckunpr.HandoverSubmission>,
+          _isc.getType<_i7jo7ahl.HandoverTask>,
+          _isc.getType<_iiy82ejw.HandoverTaskInput>,
           _isc.getType<_izw8z7ou.Greeting?>,
+          _isc.getType<_i84nzbc9.Handover?>,
+          _isc.getType<_izz00a67.HandoverRecord?>,
+          _isc.getType<_i4eg7z7r.HandoverRisk?>,
+          _isc.getType<_iwpsg4h7.HandoverRiskInput?>,
+          _isc.getType<_i1ckunpr.HandoverSubmission?>,
+          _isc.getType<_i7jo7ahl.HandoverTask?>,
+          _isc.getType<_iiy82ejw.HandoverTaskInput?>,
+          _isc.getType<List<_i7jo7ahl.HandoverTask>>,
+          _isc.getType<List<_i4eg7z7r.HandoverRisk>>,
+          _isc.getType<List<String>>,
+          _isc.getType<List<_iiy82ejw.HandoverTaskInput>>,
+          _isc.getType<List<_iwpsg4h7.HandoverRiskInput>>,
+          _isc.getType<List<_iwgjg9y6.Handover>>,
+          _isc.getType<List<_iwgmsq0f.HandoverRecord>>,
+          _isc.getType<List<_i7b99ejo.HandoverTask>>,
+          _isc.getType<List<String>>,
         ],
         modules: const [
           _iaic.Protocol.new,
           _iacc.Protocol.new,
         ],
-        classNames: const ['Greeting'],
+        classNames: const [
+          'Greeting',
+          'Handover',
+          'HandoverRecord',
+          'HandoverRisk',
+          'HandoverRiskInput',
+          'HandoverSubmission',
+          'HandoverTask',
+          'HandoverTaskInput',
+        ],
       );
 
   static String? getClassNameFromObjectJson(dynamic data) =>
@@ -70,8 +122,102 @@ class Protocol extends _isc.SerializationManager
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
+    if (t == _i84nzbc9.Handover) {
+      return _i84nzbc9.Handover.fromJson(data) as T;
+    }
+    if (t == _izz00a67.HandoverRecord) {
+      return _izz00a67.HandoverRecord.fromJson(data) as T;
+    }
+    if (t == _i4eg7z7r.HandoverRisk) {
+      return _i4eg7z7r.HandoverRisk.fromJson(data) as T;
+    }
+    if (t == _iwpsg4h7.HandoverRiskInput) {
+      return _iwpsg4h7.HandoverRiskInput.fromJson(data) as T;
+    }
+    if (t == _i1ckunpr.HandoverSubmission) {
+      return _i1ckunpr.HandoverSubmission.fromJson(data) as T;
+    }
+    if (t == _i7jo7ahl.HandoverTask) {
+      return _i7jo7ahl.HandoverTask.fromJson(data) as T;
+    }
+    if (t == _iiy82ejw.HandoverTaskInput) {
+      return _iiy82ejw.HandoverTaskInput.fromJson(data) as T;
+    }
     if (t == _isc.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i84nzbc9.Handover?>()) {
+      return (data != null ? _i84nzbc9.Handover.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_izz00a67.HandoverRecord?>()) {
+      return (data != null ? _izz00a67.HandoverRecord.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i4eg7z7r.HandoverRisk?>()) {
+      return (data != null ? _i4eg7z7r.HandoverRisk.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwpsg4h7.HandoverRiskInput?>()) {
+      return (data != null ? _iwpsg4h7.HandoverRiskInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i1ckunpr.HandoverSubmission?>()) {
+      return (data != null ? _i1ckunpr.HandoverSubmission.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i7jo7ahl.HandoverTask?>()) {
+      return (data != null ? _i7jo7ahl.HandoverTask.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iiy82ejw.HandoverTaskInput?>()) {
+      return (data != null ? _iiy82ejw.HandoverTaskInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == List<_i7jo7ahl.HandoverTask>) {
+      return (data as List)
+              .map((e) => deserialize<_i7jo7ahl.HandoverTask>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i4eg7z7r.HandoverRisk>) {
+      return (data as List)
+              .map((e) => deserialize<_i4eg7z7r.HandoverRisk>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_iiy82ejw.HandoverTaskInput>) {
+      return (data as List)
+              .map((e) => deserialize<_iiy82ejw.HandoverTaskInput>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iwpsg4h7.HandoverRiskInput>) {
+      return (data as List)
+              .map((e) => deserialize<_iwpsg4h7.HandoverRiskInput>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iwgjg9y6.Handover>) {
+      return (data as List)
+              .map((e) => deserialize<_iwgjg9y6.Handover>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iwgmsq0f.HandoverRecord>) {
+      return (data as List)
+              .map((e) => deserialize<_iwgmsq0f.HandoverRecord>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i7b99ejo.HandoverTask>) {
+      return (data as List)
+              .map((e) => deserialize<_i7b99ejo.HandoverTask>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
@@ -89,6 +235,13 @@ class Protocol extends _isc.SerializationManager
   static String? getClassNameForType(Type type) {
     return switch (type) {
       _izw8z7ou.Greeting => 'Greeting',
+      _i84nzbc9.Handover => 'Handover',
+      _izz00a67.HandoverRecord => 'HandoverRecord',
+      _i4eg7z7r.HandoverRisk => 'HandoverRisk',
+      _iwpsg4h7.HandoverRiskInput => 'HandoverRiskInput',
+      _i1ckunpr.HandoverSubmission => 'HandoverSubmission',
+      _i7jo7ahl.HandoverTask => 'HandoverTask',
+      _iiy82ejw.HandoverTaskInput => 'HandoverTaskInput',
       _ => null,
     };
   }
@@ -105,6 +258,20 @@ class Protocol extends _isc.SerializationManager
     switch (data) {
       case _izw8z7ou.Greeting():
         return 'Greeting';
+      case _i84nzbc9.Handover():
+        return 'Handover';
+      case _izz00a67.HandoverRecord():
+        return 'HandoverRecord';
+      case _i4eg7z7r.HandoverRisk():
+        return 'HandoverRisk';
+      case _iwpsg4h7.HandoverRiskInput():
+        return 'HandoverRiskInput';
+      case _i1ckunpr.HandoverSubmission():
+        return 'HandoverSubmission';
+      case _i7jo7ahl.HandoverTask():
+        return 'HandoverTask';
+      case _iiy82ejw.HandoverTaskInput():
+        return 'HandoverTaskInput';
     }
     className = _iaic.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -129,6 +296,27 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);
+    }
+    if (dataClassName == 'Handover') {
+      return deserialize<_i84nzbc9.Handover>(data['data']);
+    }
+    if (dataClassName == 'HandoverRecord') {
+      return deserialize<_izz00a67.HandoverRecord>(data['data']);
+    }
+    if (dataClassName == 'HandoverRisk') {
+      return deserialize<_i4eg7z7r.HandoverRisk>(data['data']);
+    }
+    if (dataClassName == 'HandoverRiskInput') {
+      return deserialize<_iwpsg4h7.HandoverRiskInput>(data['data']);
+    }
+    if (dataClassName == 'HandoverSubmission') {
+      return deserialize<_i1ckunpr.HandoverSubmission>(data['data']);
+    }
+    if (dataClassName == 'HandoverTask') {
+      return deserialize<_i7jo7ahl.HandoverTask>(data['data']);
+    }
+    if (dataClassName == 'HandoverTaskInput') {
+      return deserialize<_iiy82ejw.HandoverTaskInput>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iaic.Protocol().deserializeByClassName({

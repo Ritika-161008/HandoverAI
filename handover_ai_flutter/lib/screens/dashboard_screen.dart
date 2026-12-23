@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -24,6 +26,24 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenTasks;
   final VoidCallback onOpenHistory;
 
+  Future<void> _completeTask(
+    BuildContext context,
+    HandoverTask task,
+  ) async {
+    try {
+      await store.updateTaskStatus(task.id, TaskStatus.completed);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Marked "${task.title}" completed.')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update task status: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -45,10 +65,11 @@ class DashboardScreen extends StatelessWidget {
             onCreateHandover: onCreateHandover,
           ),
           const SizedBox(height: AppSpacing.lg),
-          const PreviewNoticeBanner(
+          PreviewNoticeBanner(
             message:
-                'Local preview: showing sample data for The Daily Brew in memory. '
-                'Serverpod database saving and AI processing are not connected yet.',
+                store.loadError ??
+                'Approved handovers and tasks are saved to your Serverpod account. '
+                    'Notes are organized with a transparent rule-based parser.',
           ),
           const SizedBox(height: AppSpacing.xl),
           _CompactSummaryRow(
@@ -118,16 +139,8 @@ class DashboardScreen extends StatelessWidget {
                     _QuickTaskRow(
                       task: pendingTasks[i],
                       onToggleDone: () {
-                        store.updateTaskStatus(
-                          pendingTasks[i].id,
-                          TaskStatus.completed,
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Marked "${pendingTasks[i].title}" completed.',
-                            ),
-                          ),
+                        unawaited(
+                          _completeTask(context, pendingTasks[i]),
                         );
                       },
                       onTap: onOpenTasks,

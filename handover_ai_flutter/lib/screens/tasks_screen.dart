@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -28,7 +30,18 @@ class _TasksScreenState extends State<TasksScreen> {
     );
     if (added == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Task added locally in memory.')),
+        const SnackBar(content: Text('Task saved successfully.')),
+      );
+    }
+  }
+
+  Future<void> _updateTaskStatus(String id, TaskStatus status) async {
+    try {
+      await widget.store.updateTaskStatus(id, status);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update task status: $error')),
       );
     }
   }
@@ -173,9 +186,8 @@ class _TasksScreenState extends State<TasksScreen> {
                   _TaskCard(
                     task: filteredTasks[i],
                     onStatusChanged: (status) {
-                      widget.store.updateTaskStatus(
-                        filteredTasks[i].id,
-                        status,
+                      unawaited(
+                        _updateTaskStatus(filteredTasks[i].id, status),
                       );
                     },
                   ),
@@ -257,6 +269,16 @@ class _TaskCard extends StatelessWidget {
             color: isDone ? AppColors.textMuted : AppColors.textPrimary,
           ),
         ),
+        if (task.sourceQuote.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Source: “${task.sourceQuote}”',
+            style: textTheme.bodySmall?.copyWith(
+              color: AppColors.textMuted,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -275,7 +297,7 @@ class _TaskCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  task.dueLabel,
+                  task.dueLabel.isEmpty ? 'No deadline set' : task.dueLabel,
                   style: textTheme.bodySmall?.copyWith(
                     color: AppColors.textMuted,
                   ),
@@ -371,29 +393,31 @@ class _AddTaskDialog extends StatefulWidget {
 class _AddTaskDialogState extends State<_AddTaskDialog> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
-  final _dueController = TextEditingController(text: 'Next shift');
   TaskPriority _priority = TaskPriority.medium;
   TaskCategory _category = TaskCategory.service;
 
   @override
   void dispose() {
     _titleController.dispose();
-    _dueController.dispose();
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    widget.store.addTask(
-      title: _titleController.text,
-      priority: _priority,
-      category: _category,
-      dueLabel: _dueController.text.trim().isEmpty
-          ? 'Next shift'
-          : _dueController.text.trim(),
-    );
-    Navigator.of(context).pop(true);
+    try {
+      await widget.store.addTask(
+        title: _titleController.text,
+        priority: _priority,
+        category: _category,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save task: $error')),
+      );
+    }
   }
 
   @override
@@ -485,12 +509,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              Text('When due', style: textTheme.labelMedium),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _dueController,
-                decoration: const InputDecoration(
-                  hintText: 'e.g. Afternoon shift',
+              Text(
+                'No owner or deadline is assigned unless one is added later.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],

@@ -1,0 +1,18 @@
+class: Handover
+table: handover
+
+fields:
+  title: String
+  employeeName: String, default=''
+  shiftName: String
+  handoverDate: DateTime, default=now
+  sourceText: String
+  summary: String
+  completedItemsJson: String, default='[]'
+  risksJson: String, default='[]'
+  nextShiftInstructionsJson: String, default='[]'
+  priority: String, default='medium'
+  status: String
+  createdAt: DateTime
+  approvedAt: DateTime?
+  authUserId: UuidValue?, scope=serverOnly

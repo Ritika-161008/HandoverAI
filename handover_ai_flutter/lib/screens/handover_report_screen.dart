@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -32,19 +34,47 @@ class HandoverReportScreen extends StatelessWidget {
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Report changes saved locally in memory.'),
+          content: Text('Report changes saved.'),
         ),
       );
     }
   }
 
-  void _approveReport(BuildContext context) {
-    store.approveReport(report.id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Handover report approved locally.'),
-      ),
-    );
+  Future<void> _approveReport(BuildContext context) async {
+    try {
+      await store.approveReport(report.id);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Handover saved successfully!'),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save handover: $error'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _updateTaskStatus(
+    BuildContext context,
+    String taskId,
+    TaskStatus status,
+  ) async {
+    try {
+      await store.updateTaskStatus(taskId, status);
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update task status: $error')),
+      );
+    }
   }
 
   @override
@@ -145,9 +175,23 @@ class HandoverReportScreen extends StatelessWidget {
                       )
                     else
                       FilledButton.icon(
-                        onPressed: () => _approveReport(context),
-                        icon: const Icon(Icons.check_rounded, size: 18),
-                        label: const Text('Approve'),
+                        onPressed: store.isSavingReport(report.id)
+                            ? null
+                            : () => _approveReport(context),
+                        icon: store.isSavingReport(report.id)
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.check_rounded, size: 18),
+                        label: Text(
+                          store.isSavingReport(report.id)
+                              ? 'Saving...'
+                              : 'Approve',
+                        ),
                       ),
                   ],
                 ),
@@ -159,7 +203,7 @@ class HandoverReportScreen extends StatelessWidget {
             const PreviewNoticeBanner(
               message:
                   'This draft was organized locally from your shift notes. '
-                  'AI summarization and Serverpod cloud persistence are not connected yet.',
+                  'Approving it saves the report and its extracted items to Serverpod.',
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
@@ -214,8 +258,15 @@ class HandoverReportScreen extends StatelessWidget {
                       for (var i = 0; i < linkedTasks.length; i++) ...[
                         _ReportTaskRow(
                           task: linkedTasks[i],
-                          onStatusChanged: (status) =>
-                              store.updateTaskStatus(linkedTasks[i].id, status),
+                          onStatusChanged: (status) {
+                            unawaited(
+                              _updateTaskStatus(
+                                context,
+                                linkedTasks[i].id,
+                                status,
+                              ),
+                            );
+                          },
                         ),
                         if (i < linkedTasks.length - 1)
                           const Divider(height: 22),
@@ -398,6 +449,16 @@ class _ReportTaskRow extends StatelessWidget {
                   color: isDone ? AppColors.textMuted : AppColors.textPrimary,
                 ),
               ),
+              if (task.sourceQuote.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Source: “${task.sourceQuote}”',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textMuted,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
@@ -482,16 +543,23 @@ class _EditReportDialogState extends State<_EditReportDialog> {
       .where((line) => line.isNotEmpty)
       .toList();
 
-  void _save() {
-    widget.store.updateReport(
-      id: widget.report.id,
-      summary: _summaryController.text,
-      completedItems: _splitLines(_completedController.text),
-      risksAndNotes: _splitLines(_risksController.text),
-      nextShiftInstructions: _splitLines(_nextController.text),
-      priority: _priority,
-    );
-    Navigator.of(context).pop(true);
+  Future<void> _save() async {
+    try {
+      await widget.store.updateReport(
+        id: widget.report.id,
+        summary: _summaryController.text,
+        completedItems: _splitLines(_completedController.text),
+        risksAndNotes: _splitLines(_risksController.text),
+        nextShiftInstructions: _splitLines(_nextController.text),
+        priority: _priority,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save report changes: $error')),
+      );
+    }
   }
 
   @override

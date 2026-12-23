@@ -41,6 +41,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final query = _searchController.text.trim().toLowerCase();
 
     final reports = widget.store.reports.where((report) {
+      if (report.isLocalDraft) return false;
       if (_shiftFilter != null &&
           report.outgoingShift != _shiftFilter &&
           report.incomingShift != _shiftFilter) {
@@ -48,7 +49,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       }
       if (query.isNotEmpty) {
         final haystack =
-            '${report.employeeName} ${report.summary} '
+            '${report.employeeName} ${report.summary} ${report.rawNotes} '
                     '${report.shiftTransitionLabel}'
                 .toLowerCase();
         if (!haystack.contains(query)) return false;
@@ -102,6 +103,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
+          if (widget.store.isLoading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (widget.store.loadError case final error?) ...[
+            SurfaceCard(
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline, color: AppColors.darkClay),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(error)),
+                  TextButton(
+                    onPressed: widget.store.refreshFromServer,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           TextField(
             controller: _searchController,
             onChanged: (_) => setState(() {}),

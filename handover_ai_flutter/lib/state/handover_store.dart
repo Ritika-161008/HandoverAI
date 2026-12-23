@@ -1,20 +1,20 @@
-import 'package:flutter/foundation.dart';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:handover_ai_client/handover_ai_client.dart' as protocol;
+
+import '../client.dart';
 import '../models/handover_models.dart';
 
-/// In-memory MVP store seeded with sample café data.
-/// No backend persistence or AI processing is claimed yet; this will be wired
-/// to Serverpod endpoints in the next phase.
 class HandoverStore extends ChangeNotifier {
-  HandoverStore() {
-    _seedSampleData();
-  }
-
   static const String restaurantName = 'The Daily Brew';
 
   final List<HandoverReport> _reports = [];
   final List<HandoverTask> _tasks = [];
-  int _nextId = 100;
+  final Set<String> _savingReports = {};
+  int _nextId = 1;
+  bool _isLoading = false;
+  String? _loadError;
 
   List<HandoverReport> get reports {
     final sorted = List<HandoverReport>.from(_reports)
@@ -23,18 +23,24 @@ class HandoverStore extends ChangeNotifier {
   }
 
   List<HandoverTask> get tasks => List.unmodifiable(_tasks);
+  bool get isLoading => _isLoading;
+  String? get loadError => _loadError;
 
   int get pendingTasksCount =>
-      _tasks.where((t) => t.status != TaskStatus.completed).length;
+      _tasks.where((task) => task.status != TaskStatus.completed).length;
 
   int get highPriorityPendingCount => _tasks
       .where(
-        (t) =>
-            t.status != TaskStatus.completed && t.priority == TaskPriority.high,
+        (task) =>
+            task.status != TaskStatus.completed &&
+            task.priority == TaskPriority.high,
       )
       .length;
 
-  int get recentHandoversCount => _reports.length;
+  int get recentHandoversCount =>
+      _reports.where((report) => !report.isLocalDraft).length;
+
+  bool isSavingReport(String id) => _savingReports.contains(id);
 
   HandoverReport? reportById(String id) {
     for (final report in _reports) {
@@ -44,10 +50,94 @@ class HandoverStore extends ChangeNotifier {
   }
 
   List<HandoverTask> tasksForReport(String reportId) =>
-      _tasks.where((t) => t.sourceReportId == reportId).toList(growable: false);
+      _tasks.where((task) => task.sourceReportId == reportId).toList();
 
-  /// Creates a structured draft report directly from the employee's typed notes
-  /// using simple deterministic line parsing (no AI generation claimed).
+  Future<void> refreshFromServer() async {
+    if (_isLoading) return;
+    _isLoading = true;
+    _loadError = null;
+    notifyListeners();
+
+    try {
+      final records = await client.handover.getHandoverRecords();
+      final savedTasks = await client.handover.getTasks();
+      final reports = records.map(_reportFromRecord).toList();
+      final reportIds = {
+        for (final report in reports)
+          if (report.serverId != null) report.serverId!: report.id,
+      };
+      final tasks = savedTasks.map((task) {
+        final handoverId = task.handoverId;
+        return HandoverTask(
+          id: 'task-${task.id}',
+          title: task.title,
+          priority: _priorityFromName(task.priority),
+          category: _categoryFromName(task.category),
+          status: _statusFromName(task.status),
+          sourceReportId: handoverId == null
+              ? ''
+              : reportIds[handoverId] ?? '$handoverId',
+          sourceQuote: task.sourceQuote,
+          dueLabel: task.dueAt?.toLocal().toString() ?? '',
+          serverId: task.id,
+        );
+      }).toList();
+
+      final localDrafts = _reports
+          .where((report) => report.isLocalDraft)
+          .toList(growable: false);
+      final draftIds = localDrafts.map((report) => report.id).toSet();
+      final localDraftTasks = _tasks
+          .where(
+            (task) => draftIds.contains(task.sourceReportId),
+          )
+          .toList(growable: false);
+
+      _reports
+        ..clear()
+        ..addAll(reports)
+        ..addAll(localDrafts);
+      _tasks
+        ..clear()
+        ..addAll(tasks)
+        ..addAll(localDraftTasks);
+    } catch (error) {
+      _loadError = 'Could not load saved handovers and tasks: $error';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  HandoverReport _reportFromRecord(protocol.HandoverRecord record) {
+    final handover = record.handover;
+    final shiftParts = handover.shiftName.split('→');
+    final outgoing = _shiftFromLabel(shiftParts.first.trim());
+    final incoming = _shiftFromLabel(
+      shiftParts.length > 1 ? shiftParts.last.trim() : shiftParts.first.trim(),
+    );
+
+    return HandoverReport(
+      id: 'handover-${handover.id}',
+      employeeName: handover.employeeName,
+      outgoingShift: outgoing,
+      incomingShift: incoming,
+      date: handover.handoverDate,
+      rawNotes: handover.sourceText,
+      summary: handover.summary,
+      completedItems: _decodeStringList(handover.completedItemsJson),
+      risksAndNotes: _decodeStringList(handover.risksJson),
+      nextShiftInstructions: _decodeStringList(
+        handover.nextShiftInstructionsJson,
+      ),
+      priority: _priorityFromName(handover.priority),
+      status: _reportStatusFromName(handover.status),
+      isLocalDraft: false,
+      approvedAt: handover.approvedAt,
+      serverId: handover.id,
+    );
+  }
+
   HandoverReport createReportFromNotes({
     required String employeeName,
     required ShiftType outgoingShift,
@@ -55,48 +145,54 @@ class HandoverStore extends ChangeNotifier {
     required DateTime date,
     required String rawNotes,
   }) {
-    final reportId = 'r-${_nextId++}';
+    final reportId = 'draft-${_nextId++}';
     final lines = rawNotes
         .split('\n')
-        .map((line) => line.replaceFirst(RegExp(r'^\s*[-•*]\s*'), '').trim())
-        .where((line) => line.isNotEmpty)
+        .map((source) {
+          final text = source.replaceFirst(RegExp(r'^\s*[-•*]\s*'), '').trim();
+          return (source: source, text: text);
+        })
+        .where((line) => line.text.isNotEmpty)
         .toList();
 
     final completed = <String>[];
-    final pendingLines = <String>[];
-    final risks = <String>[];
+    final pendingLines = <({String text, String source})>[];
+    final risks = <({String text, String source})>[];
     final nextInstructions = <String>[];
 
     for (final line in lines) {
-      final lower = line.toLowerCase();
-
-      if (lower.startsWith('done:') ||
-          lower.startsWith('completed:') ||
-          lower.startsWith('[x]') ||
-          line.startsWith('✓')) {
-        completed.add(_stripPrefix(line));
-      } else if (lower.startsWith('risk:') ||
-          lower.startsWith('alert:') ||
-          lower.startsWith('urgent:') ||
-          lower.startsWith('warning:') ||
-          lower.contains('broken') ||
-          lower.contains('leak') ||
-          lower.contains('out of ') ||
-          lower.contains('low on ') ||
-          lower.contains('temp ')) {
-        risks.add(_stripPrefix(line));
-      } else if (lower.startsWith('next:') ||
-          lower.startsWith('incoming:') ||
-          lower.startsWith('tomorrow:') ||
-          lower.startsWith('remind:')) {
-        nextInstructions.add(_stripPrefix(line));
-      } else if (lower.startsWith('todo:') ||
-          lower.startsWith('task:') ||
-          lower.startsWith('pending:') ||
-          lower.startsWith('[ ]')) {
-        pendingLines.add(_stripPrefix(line));
+      final lower = line.text.toLowerCase();
+      if (RegExp(
+            r'^(done|completed|finished|resolved)\s*:',
+            caseSensitive: false,
+          ).hasMatch(line.text) ||
+          RegExp(r'^\[x\]', caseSensitive: false).hasMatch(line.text) ||
+          line.text.startsWith('✓')) {
+        final item = _stripPrefix(line.text);
+        if (item.isNotEmpty) completed.add(item);
+      } else if (RegExp(
+            r'^(risk|alert|urgent|warning|issue|problem)\s*:',
+            caseSensitive: false,
+          ).hasMatch(line.text) ||
+          RegExp(
+            r'\b(broken|leak|out of|low on|shortage|unavailable|damaged|unsafe|'
+            r'overheating|not working|temperature warning)\b',
+          ).hasMatch(lower)) {
+        final item = _stripPrefix(line.text);
+        if (item.isNotEmpty) {
+          risks.add((text: item, source: line.source));
+        }
+      } else if (RegExp(
+        r'^(next|incoming|tomorrow|remind|reminder|instruction)\s*:',
+        caseSensitive: false,
+      ).hasMatch(line.text)) {
+        final instruction = _stripPrefix(line.text);
+        if (instruction.isNotEmpty) nextInstructions.add(instruction);
       } else {
-        pendingLines.add(line);
+        final task = _stripPrefix(line.text);
+        if (task.isNotEmpty) {
+          pendingLines.add((text: task, source: line.source));
+        }
       }
     }
 
@@ -120,10 +216,10 @@ class HandoverStore extends ChangeNotifier {
       outgoingShift: outgoingShift,
       incomingShift: incomingShift,
       date: date,
-      rawNotes: rawNotes.trim(),
+      rawNotes: rawNotes,
       summary: summary,
       completedItems: completed,
-      risksAndNotes: risks,
+      risksAndNotes: risks.map((risk) => risk.text).toList(),
       nextShiftInstructions: nextInstructions,
       priority: reportPriority,
       status: ReportStatus.draft,
@@ -131,18 +227,17 @@ class HandoverStore extends ChangeNotifier {
     );
 
     _reports.insert(0, report);
-
     for (final item in pendingLines) {
       _tasks.insert(
         0,
         HandoverTask(
-          id: 't-${_nextId++}',
-          title: item,
-          priority: _inferPriority(item),
-          category: _inferCategory(item),
+          id: 'task-draft-${_nextId++}',
+          title: item.text,
+          priority: _inferPriority(item.text),
+          category: _inferCategory(item.text),
           status: TaskStatus.pending,
           sourceReportId: reportId,
-          dueLabel: '${incomingShift.label} shift',
+          sourceQuote: item.source,
         ),
       );
     }
@@ -151,85 +246,226 @@ class HandoverStore extends ChangeNotifier {
     return report;
   }
 
-  void updateReport({
+  Future<void> updateReport({
     required String id,
     required String summary,
     required List<String> completedItems,
     required List<String> risksAndNotes,
     required List<String> nextShiftInstructions,
     required TaskPriority priority,
-  }) {
-    final index = _reports.indexWhere((r) => r.id == id);
-    if (index == -1) return;
+  }) async {
+    final index = _reports.indexWhere((report) => report.id == id);
+    if (index == -1) throw StateError('Handover report not found.');
 
-    _reports[index] = _reports[index].copyWith(
-      summary: summary.trim(),
-      completedItems: completedItems
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList(),
-      risksAndNotes: risksAndNotes
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList(),
-      nextShiftInstructions: nextShiftInstructions
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList(),
+    final report = _reports[index];
+    final cleanedCompleted = _cleanLines(completedItems);
+    final cleanedRisks = _cleanLines(risksAndNotes);
+    final cleanedInstructions = _cleanLines(nextShiftInstructions);
+    final cleanSummary = summary.trim();
+
+    if (report.serverId case final serverId?) {
+      await client.handover.updateHandover(
+        serverId,
+        cleanSummary,
+        cleanedCompleted,
+        cleanedRisks,
+        cleanedInstructions,
+        priority.name,
+      );
+    }
+
+    _reports[index] = report.copyWith(
+      summary: cleanSummary,
+      completedItems: cleanedCompleted,
+      risksAndNotes: cleanedRisks,
+      nextShiftInstructions: cleanedInstructions,
       priority: priority,
     );
     notifyListeners();
   }
 
-  void approveReport(String id) {
-    final index = _reports.indexWhere((r) => r.id == id);
+  Future<void> approveReport(String id) async {
+    if (_savingReports.contains(id)) return;
+    final index = _reports.indexWhere((report) => report.id == id);
+    if (index == -1) throw StateError('Handover report not found.');
+
+    final report = _reports[index];
+    if (report.status == ReportStatus.approved) return;
+
+    _savingReports.add(id);
+    notifyListeners();
+    try {
+      final tasks = tasksForReport(id);
+      final riskQuotes = _riskSourceQuotes(report.rawNotes);
+      final saved = await client.handover.approveHandover(
+        protocol.HandoverSubmission(
+          employeeName: report.employeeName,
+          shiftName: report.shiftTransitionLabel,
+          handoverDate: report.date,
+          sourceText: report.rawNotes,
+          summary: report.summary,
+          completedItems: report.completedItems,
+          nextShiftInstructions: report.nextShiftInstructions,
+          priority: report.priority.name,
+          tasks: [
+            for (final task in tasks)
+              protocol.HandoverTaskInput(
+                title: task.title,
+                description: task.title,
+                priority: task.priority.name,
+                status: task.status.name,
+                category: task.category.name,
+                sourceQuote: task.sourceQuote,
+              ),
+          ],
+          risks: [
+            for (final risk in report.risksAndNotes)
+              protocol.HandoverRiskInput(
+                description: risk,
+                severity: report.priority.name,
+                sourceQuote: riskQuotes[risk] ?? '',
+              ),
+          ],
+        ),
+      );
+
+      _reports[index] = report.copyWith(
+        status: ReportStatus.approved,
+        approvedAt: saved.handover.approvedAt,
+        isLocalDraft: false,
+        serverId: saved.handover.id,
+      );
+
+      for (var taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
+        final localTaskIndex = _tasks.indexWhere(
+          (task) => task.id == tasks[taskIndex].id,
+        );
+        if (localTaskIndex >= 0 && taskIndex < saved.tasks.length) {
+          _tasks[localTaskIndex] = _tasks[localTaskIndex].copyWith(
+            status: _statusFromName(saved.tasks[taskIndex].status),
+          );
+          _tasks[localTaskIndex] = _withServerId(
+            _tasks[localTaskIndex],
+            saved.tasks[taskIndex].id,
+          );
+        }
+      }
+    } finally {
+      _savingReports.remove(id);
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateTaskStatus(String taskId, TaskStatus newStatus) async {
+    final index = _tasks.indexWhere((task) => task.id == taskId);
     if (index == -1) return;
 
-    _reports[index] = _reports[index].copyWith(
-      status: ReportStatus.approved,
-      approvedAt: DateTime.now(),
-    );
+    final task = _tasks[index];
+    if (task.serverId case final serverId?) {
+      await client.handover.updateTaskStatus(serverId, newStatus.name);
+    }
+
+    _tasks[index] = task.copyWith(status: newStatus);
     notifyListeners();
   }
 
-  void updateTaskStatus(String taskId, TaskStatus newStatus) {
-    final index = _tasks.indexWhere((t) => t.id == taskId);
-    if (index == -1) return;
-
-    _tasks[index] = _tasks[index].copyWith(status: newStatus);
-    notifyListeners();
-  }
-
-  void addTask({
+  Future<void> addTask({
     required String title,
     required TaskPriority priority,
     required TaskCategory category,
     String sourceReportId = '',
-    String dueLabel = 'Next shift',
-  }) {
+  }) async {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) return;
+
+    final saved = await client.handover.createTask(
+      protocol.HandoverTaskInput(
+        title: cleanTitle,
+        description: cleanTitle,
+        priority: priority.name,
+        status: TaskStatus.pending.name,
+        category: category.name,
+        sourceQuote: '',
+      ),
+    );
 
     _tasks.insert(
       0,
       HandoverTask(
-        id: 't-${_nextId++}',
-        title: cleanTitle,
-        priority: priority,
-        category: category,
-        status: TaskStatus.pending,
+        id: 'task-${saved.id}',
+        title: saved.title,
+        priority: _priorityFromName(saved.priority),
+        category: _categoryFromName(saved.category),
+        status: _statusFromName(saved.status),
         sourceReportId: sourceReportId,
-        dueLabel: dueLabel,
+        sourceQuote: saved.sourceQuote,
+        serverId: saved.id,
       ),
     );
     notifyListeners();
   }
 
+  List<String> _cleanLines(List<String> lines) => lines
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+
+  Map<String, String> _riskSourceQuotes(String sourceText) {
+    final quotes = <String, String>{};
+    for (final source in sourceText.split('\n')) {
+      final clean = source.replaceFirst(RegExp(r'^\s*[-•*]\s*'), '').trim();
+      final description = _stripPrefix(clean);
+      if (description.isNotEmpty) quotes[description] = source;
+    }
+    return quotes;
+  }
+
+  List<String> _decodeStringList(String json) {
+    final decoded = jsonDecode(json);
+    if (decoded is! List<dynamic> || decoded.any((item) => item is! String)) {
+      throw const FormatException('Saved handover list has an invalid format.');
+    }
+    return decoded.cast<String>();
+  }
+
+  ShiftType _shiftFromLabel(String label) {
+    for (final shift in ShiftType.values) {
+      if (shift.label.toLowerCase() == label.toLowerCase()) return shift;
+    }
+    throw FormatException('Saved handover has an unknown shift: $label');
+  }
+
+  TaskPriority _priorityFromName(String value) =>
+      TaskPriority.values.firstWhere((priority) => priority.name == value);
+
+  TaskStatus _statusFromName(String value) =>
+      TaskStatus.values.firstWhere((status) => status.name == value);
+
+  TaskCategory _categoryFromName(String value) =>
+      TaskCategory.values.firstWhere((category) => category.name == value);
+
+  ReportStatus _reportStatusFromName(String value) =>
+      ReportStatus.values.firstWhere((status) => status.name == value);
+
+  HandoverTask _withServerId(HandoverTask task, int? serverId) => HandoverTask(
+    id: task.id,
+    title: task.title,
+    priority: task.priority,
+    category: task.category,
+    status: task.status,
+    sourceReportId: task.sourceReportId,
+    sourceQuote: task.sourceQuote,
+    dueLabel: task.dueLabel,
+    serverId: serverId,
+  );
+
   String _stripPrefix(String line) {
     return line
         .replaceFirst(
           RegExp(
-            r'^(done|completed|risk|alert|urgent|warning|next|incoming|tomorrow|remind|todo|task|pending)\s*:\s*',
+            r'^(done|completed|finished|resolved|risk|alert|urgent|warning|'
+            r'issue|problem|next|incoming|tomorrow|remind|reminder|instruction|'
+            r'todo|task|pending)\s*:\s*',
             caseSensitive: false,
           ),
           '',
@@ -241,16 +477,14 @@ class HandoverStore extends ChangeNotifier {
 
   TaskPriority _inferPriority(String text) {
     final lower = text.toLowerCase();
-    if (lower.contains('urgent') ||
-        lower.contains('asap') ||
-        lower.contains('empty') ||
+    if (RegExp(
+          r'\b(urgent|asap|immediately|critical|before)\b',
+        ).hasMatch(lower) ||
         lower.contains('broken') ||
-        lower.contains('before')) {
+        lower.contains('empty')) {
       return TaskPriority.high;
     }
-    if (lower.contains('wipe') ||
-        lower.contains('organize') ||
-        lower.contains('label')) {
+    if (RegExp(r'\b(wipe|organize|label|tidy)\b').hasMatch(lower)) {
       return TaskPriority.low;
     }
     return TaskPriority.medium;
@@ -258,207 +492,27 @@ class HandoverStore extends ChangeNotifier {
 
   TaskCategory _inferCategory(String text) {
     final lower = text.toLowerCase();
-    if (lower.contains('milk') ||
-        lower.contains('bean') ||
-        lower.contains('syrup') ||
-        lower.contains('cups') ||
-        lower.contains('stock') ||
-        lower.contains('order') ||
-        lower.contains('delivery')) {
+    if (RegExp(
+      r'\b(milk|bean|syrup|cups|stock|order|delivery|inventory)\b',
+    ).hasMatch(lower)) {
       return TaskCategory.inventory;
     }
-    if (lower.contains('machine') ||
-        lower.contains('grinder') ||
-        lower.contains('fridge') ||
-        lower.contains('oven') ||
-        lower.contains('pos') ||
-        lower.contains('espresso')) {
+    if (RegExp(
+      r'\b(machine|grinder|fridge|oven|pos|espresso|equipment|latch)\b',
+    ).hasMatch(lower)) {
       return TaskCategory.equipment;
     }
-    if (lower.contains('clean') ||
-        lower.contains('wipe') ||
-        lower.contains('sanitize') ||
-        lower.contains('mop')) {
+    if (RegExp(r'\b(clean|wipe|sanitize|mop|wash)\b').hasMatch(lower)) {
       return TaskCategory.cleaning;
     }
-    if (lower.contains('prep') ||
-        lower.contains('pastry') ||
-        lower.contains('croissant') ||
-        lower.contains('brew') ||
-        lower.contains('batch')) {
+    if (RegExp(
+      r'\b(prep|pastry|croissant|brew|batch|bake)\b',
+    ).hasMatch(lower)) {
       return TaskCategory.prep;
     }
-    if (lower.contains('cash') ||
-        lower.contains('drawer') ||
-        lower.contains('schedule') ||
-        lower.contains('invoice')) {
+    if (RegExp(r'\b(cash|drawer|schedule|invoice)\b').hasMatch(lower)) {
       return TaskCategory.admin;
     }
     return TaskCategory.service;
-  }
-
-  void _seedSampleData() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day, 14, 15);
-    final yesterdayEvening = DateTime(
-      now.year,
-      now.month,
-      now.day - 1,
-      20,
-      30,
-    );
-    final twoDaysAgo = DateTime(now.year, now.month, now.day - 2, 13, 45);
-
-    _reports.addAll([
-      HandoverReport(
-        id: 'r-1',
-        employeeName: 'Maya Patel',
-        outgoingShift: ShiftType.morning,
-        incomingShift: ShiftType.afternoon,
-        date: today,
-        rawNotes:
-            'Sample morning handover notes for The Daily Brew.\n'
-            'Done: Deep-cleaned steam wands and calibrated grinder #1.\n'
-            'Risk: Oat milk down to 4 cartons ahead of the 3 PM rush.\n'
-            'Next: Check cold brew tap line before closing.',
-        summary:
-            'Busy morning rush cleared smoothly with zero wait-time complaints. '
-            'Espresso bar is dialed in, though oat milk and almond croissants '
-            'need restocking before the afternoon crowd arrives.',
-        completedItems: const [
-          'Dialed in house espresso blend and calibrated grinder #1.',
-          'Deep-cleaned both steam wands and backflushed group heads.',
-          'Logged morning milk delivery and checked walk-in fridge temperature.',
-          'Prepped two batches of cold brew concentrate for tomorrow.',
-        ],
-        risksAndNotes: const [
-          'Oat milk is down to 4 cartons; backup order arrives tomorrow at 7 AM.',
-          'Left side of the pastry display latch sticks slightly when rushed.',
-        ],
-        nextShiftInstructions: const [
-          'Keep an eye on almond croissant inventory after 3:00 PM.',
-          'Sanitize patio tables before the evening seating shift.',
-          'Confirm Friday’s reserved catering tray count with Sam.',
-        ],
-        priority: TaskPriority.high,
-        status: ReportStatus.draft,
-        isLocalDraft: true,
-      ),
-      HandoverReport(
-        id: 'r-2',
-        employeeName: 'Lucas Meyer',
-        outgoingShift: ShiftType.afternoon,
-        incomingShift: ShiftType.closing,
-        date: yesterdayEvening,
-        rawNotes:
-            'Sample afternoon handover notes.\n'
-            'Done: Cash drawer balanced and iced tea station refreshed.',
-        summary:
-            'Steady afternoon with a small catering pickup at 4 PM. '
-            'Front counter and bar stations are clean; closing checklist '
-            'needs standard wipe-down and register close.',
-        completedItems: const [
-          'Completed 4:00 PM studio catering box pickup on time.',
-          'Restocked 12 oz and 16 oz compostable lids at the condiment bar.',
-          'Balanced mid-day cash drawer with no discrepancy.',
-        ],
-        risksAndNotes: const [
-          'Receipt printer at register #2 intermittently skips a line.',
-        ],
-        nextShiftInstructions: const [
-          'Empty and rinse the drip trays under both brewers.',
-          'Lock the patio gate by 8:45 PM.',
-        ],
-        priority: TaskPriority.medium,
-        status: ReportStatus.approved,
-        isLocalDraft: false,
-        approvedAt: yesterdayEvening.add(const Duration(minutes: 25)),
-      ),
-      HandoverReport(
-        id: 'r-3',
-        employeeName: 'Elena Brooks',
-        outgoingShift: ShiftType.morning,
-        incomingShift: ShiftType.afternoon,
-        date: twoDaysAgo,
-        rawNotes:
-            'Sample handover notes from two days ago.\n'
-            'Done: Weekly bean rotation updated and syrup pumps soaked.',
-        summary:
-            'Quiet weekday morning. All seasonal syrups were rotated and '
-            'labeled, and retail bean shelves are neatly faced.',
-        completedItems: const [
-          'Rotated single-origin retail bags and updated roast dates.',
-          'Soaked and dried all vanilla and hazelnut syrup pumps.',
-          'Logged bakery waste sheet for the weekly manager review.',
-        ],
-        risksAndNotes: const [
-          'No operational risks flagged during this shift.',
-        ],
-        nextShiftInstructions: const [
-          'Start decaf batch brew by 2:30 PM if afternoon orders pick up.',
-        ],
-        priority: TaskPriority.low,
-        status: ReportStatus.approved,
-        isLocalDraft: false,
-        approvedAt: twoDaysAgo.add(const Duration(minutes: 15)),
-      ),
-    ]);
-
-    _tasks.addAll(const [
-      HandoverTask(
-        id: 't-1',
-        title: 'Pick up 2 backup cases of oat milk from supplier',
-        priority: TaskPriority.high,
-        category: TaskCategory.inventory,
-        status: TaskStatus.pending,
-        sourceReportId: 'r-1',
-        dueLabel: 'Before 3:00 PM',
-      ),
-      HandoverTask(
-        id: 't-2',
-        title: 'Restock almond croissants and blueberry scones',
-        priority: TaskPriority.medium,
-        category: TaskCategory.prep,
-        status: TaskStatus.inProgress,
-        sourceReportId: 'r-1',
-        dueLabel: 'Afternoon shift',
-      ),
-      HandoverTask(
-        id: 't-3',
-        title: 'Check pastry case latch screw and flag maintenance',
-        priority: TaskPriority.medium,
-        category: TaskCategory.equipment,
-        status: TaskStatus.pending,
-        sourceReportId: 'r-1',
-        dueLabel: 'Today',
-      ),
-      HandoverTask(
-        id: 't-4',
-        title: 'Replace receipt paper and clean sensor on register #2',
-        priority: TaskPriority.high,
-        category: TaskCategory.equipment,
-        status: TaskStatus.pending,
-        sourceReportId: 'r-2',
-        dueLabel: 'Next opening',
-      ),
-      HandoverTask(
-        id: 't-5',
-        title: 'Sanitize patio tables and stack extra chairs',
-        priority: TaskPriority.low,
-        category: TaskCategory.cleaning,
-        status: TaskStatus.completed,
-        sourceReportId: 'r-1',
-        dueLabel: 'Evening shift',
-      ),
-      HandoverTask(
-        id: 't-6',
-        title: 'Confirm Friday catering order count with Sam',
-        priority: TaskPriority.low,
-        category: TaskCategory.admin,
-        status: TaskStatus.pending,
-        sourceReportId: 'r-1',
-        dueLabel: 'Tomorrow',
-      ),
-    ]);
   }
 }

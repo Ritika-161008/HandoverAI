@@ -1,0 +1,5 @@
+class: HandoverRecord
+fields:
+  handover: Handover
+  tasks: List<HandoverTask>
+  risks: List<HandoverRisk>

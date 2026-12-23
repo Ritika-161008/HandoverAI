@@ -1,3 +1,18 @@
+# HandoverAI application
+
+HandoverAI is a Flutter web app for shift handovers. The UI and branding live
+in `handover_ai_flutter`; its rule-based parser organizes completed work,
+pending tasks, risks, and next-shift instructions. Approved handovers and tasks
+are persisted by the Serverpod 4.2.0 backend in `handover_ai_server`, using
+PostgreSQL and the configured Serverpod authentication. Data endpoints must
+remain scoped to the authenticated user.
+
+The Serverpod Cloud project ID and generated `scloud.yaml` are account-specific
+and must be created or linked by the project owner. The existing GitHub
+workflow expects `SERVERPOD_CLOUD_TOKEN` as a repository secret. The Flutter
+web build uses the Serverpod runtime API configuration route; use
+`SERVER_URL` only when running a standalone build.
+
 # Flutter & Serverpod project
 
 This project is a Flutter app (frontend) backed by a Serverpod server (backend). Always build the app's backend with Serverpod.
@@ -47,5 +62,3 @@ If the user asks you to test the app:
 3. Use `flutter_driver` (`dart` MCP) to navigate through the app
 
 The app is launched from `handover_ai_flutter/lib/driver.dart`, which starts the Flutter driver extension with text entry emulation turned off so the app stays usable by hand. To let the driver type, set `enableTextEntryEmulation: true` there and `hot_restart` the app.
-
-IMPORTANT: After building the first version of the app, update this AGENTS.md file with information about the app we're building. KEEP the info about the MCP server and the checklist. Remove this paragraph.

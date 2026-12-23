@@ -1,0 +1,12 @@
+class: HandoverSubmission
+fields:
+  employeeName: String
+  shiftName: String
+  handoverDate: DateTime
+  sourceText: String
+  summary: String
+  completedItems: List<String>
+  nextShiftInstructions: List<String>
+  priority: String
+  tasks: List<HandoverTaskInput>
+  risks: List<HandoverRiskInput>

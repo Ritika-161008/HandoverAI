@@ -1,8 +1,11 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'client.dart';
+import 'screens/sign_in_screen.dart';
 import 'state/handover_store.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_shell.dart';
@@ -43,11 +46,19 @@ class _HandoverAiAppState extends State<HandoverAiApp> {
 
   @override
   Widget build(BuildContext context) {
+    final appShell = AppShell(store: _store);
     return MaterialApp(
       title: 'HandoverAI — Never Lose What Matters Between Shifts.',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: AppShell(store: _store),
+      home: _ownsStore
+          ? SignInScreen(
+              onAuthenticated: () {
+                unawaited(_store.refreshFromServer());
+              },
+              child: appShell,
+            )
+          : appShell,
     );
   }
 }

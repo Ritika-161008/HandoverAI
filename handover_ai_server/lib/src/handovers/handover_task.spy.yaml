@@ -1,0 +1,15 @@
+class: HandoverTask
+table: handover_task
+
+fields:
+  handoverId: int?
+  title: String
+  description: String
+  priority: String
+  status: String
+  category: String
+  sourceQuote: String
+  assignedTo: String?
+  dueAt: DateTime?
+  createdAt: DateTime
+  authUserId: UuidValue?, scope=serverOnly

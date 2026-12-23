@@ -15,3 +15,13 @@ jwtRefresh:
   - refreshAccessToken:
 greeting:
   - hello:
+handover:
+  - createHandover:
+  - approveHandover:
+  - getHandovers:
+  - getHandoverRecords:
+  - getHandoverById:
+  - getTasks:
+  - createTask:
+  - updateTaskStatus:
+  - updateHandover:

@@ -200,7 +200,7 @@ class _AppShellState extends State<AppShell> {
         key: const ValueKey('tab-create'),
         store: widget.store,
         onReportCreated: (reportId) =>
-            _openReport(reportId, from: AppTab.history),
+            _openReport(reportId, from: AppTab.createHandover),
       ),
       AppTab.tasks => TasksScreen(
         key: const ValueKey('tab-tasks'),
@@ -321,7 +321,7 @@ class _DesktopSidebar extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'Local Preview',
+                          'Account data',
                           style: textTheme.labelMedium?.copyWith(
                             color: AppColors.warmIvory,
                           ),
@@ -330,7 +330,7 @@ class _DesktopSidebar extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Sample shift data stored in memory. Backend sync coming next.',
+                      'Handover reports and tasks are stored in Serverpod.',
                       style: textTheme.bodySmall?.copyWith(
                         fontSize: 12,
                         color: AppColors.warmIvory.withValues(alpha: 0.65),

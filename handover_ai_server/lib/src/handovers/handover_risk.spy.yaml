@@ -1,0 +1,11 @@
+class: HandoverRisk
+table: handover_risk
+
+fields:
+  handoverId: int
+  description: String
+  severity: String
+  sourceQuote: String
+  status: String
+  createdAt: DateTime
+  authUserId: UuidValue?, scope=serverOnly

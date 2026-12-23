@@ -1,0 +1,5 @@
+class: HandoverRiskInput
+fields:
+  description: String
+  severity: String
+  sourceQuote: String

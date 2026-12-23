@@ -54,7 +54,9 @@ class HandoverTask {
     required this.category,
     required this.status,
     required this.sourceReportId,
-    required this.dueLabel,
+    this.sourceQuote = '',
+    this.dueLabel = '',
+    this.serverId,
   });
 
   final String id;
@@ -63,13 +65,16 @@ class HandoverTask {
   final TaskCategory category;
   final TaskStatus status;
   final String sourceReportId;
+  final String sourceQuote;
   final String dueLabel;
+  final int? serverId;
 
   HandoverTask copyWith({
     String? title,
     TaskPriority? priority,
     TaskCategory? category,
     TaskStatus? status,
+    String? sourceQuote,
     String? dueLabel,
   }) {
     return HandoverTask(
@@ -79,7 +84,9 @@ class HandoverTask {
       category: category ?? this.category,
       status: status ?? this.status,
       sourceReportId: sourceReportId,
+      sourceQuote: sourceQuote ?? this.sourceQuote,
       dueLabel: dueLabel ?? this.dueLabel,
+      serverId: serverId,
     );
   }
 }
@@ -100,6 +107,7 @@ class HandoverReport {
     required this.status,
     required this.isLocalDraft,
     this.approvedAt,
+    this.serverId,
   });
 
   final String id;
@@ -116,6 +124,7 @@ class HandoverReport {
   final ReportStatus status;
   final bool isLocalDraft;
   final DateTime? approvedAt;
+  final int? serverId;
 
   String get shiftTransitionLabel =>
       '${outgoingShift.label} → ${incomingShift.label}';
@@ -134,6 +143,7 @@ class HandoverReport {
     ReportStatus? status,
     bool? isLocalDraft,
     DateTime? approvedAt,
+    int? serverId,
   }) {
     return HandoverReport(
       id: id,
@@ -151,6 +161,7 @@ class HandoverReport {
       status: status ?? this.status,
       isLocalDraft: isLocalDraft ?? this.isLocalDraft,
       approvedAt: approvedAt ?? this.approvedAt,
+      serverId: serverId ?? this.serverId,
     );
   }
 }

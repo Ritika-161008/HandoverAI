@@ -1,0 +1,8 @@
+class: HandoverTaskInput
+fields:
+  title: String
+  description: String
+  priority: String
+  status: String
+  category: String
+  sourceQuote: String
