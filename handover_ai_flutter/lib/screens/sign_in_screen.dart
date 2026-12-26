@@ -8,11 +8,13 @@ import '../client.dart';
 class SignInScreen extends StatefulWidget {
   final Widget child;
   final VoidCallback? onAuthenticated;
+  final VoidCallback? onSignedOut;
 
   const SignInScreen({
     super.key,
     required this.child,
     this.onAuthenticated,
+    this.onSignedOut,
   });
 
   @override
@@ -54,6 +56,14 @@ class _SignInScreenState extends State<SignInScreen> {
     if (isSignedIn) {
       _notifyAuthenticated();
       _showSuccessSnackbarAfterDestinationBuild();
+    } else {
+      final wasAuthenticated = _didNotifyAuthenticated;
+      _didNotifyAuthenticated = false;
+      _didShowSuccessSnackbar = false;
+      _shouldShowSuccessSnackbar = false;
+      if (wasAuthenticated) {
+        widget.onSignedOut?.call();
+      }
     }
   }
 
@@ -103,17 +113,27 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return _isSignedIn
         ? widget.child
-        : Center(
-            child: SignInWidget(
-              client: client,
-              onAuthenticated: _onSignInAuthenticated,
-              onError: (error) {
-                context.showSnackBar(
-                  message: 'Authentication failed: $error',
-                  backgroundColor: colors.errorContainer,
-                  foregroundColor: colors.onErrorContainer,
-                );
-              },
+        : Scaffold(
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: SignInWidget(
+                      client: client,
+                      onAuthenticated: _onSignInAuthenticated,
+                      onError: (error) {
+                        context.showSnackBar(
+                          message: 'Authentication failed: $error',
+                          backgroundColor: colors.errorContainer,
+                          foregroundColor: colors.onErrorContainer,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
             ),
           );
   }

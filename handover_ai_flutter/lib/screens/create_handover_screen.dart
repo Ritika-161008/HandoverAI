@@ -45,6 +45,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
   bool _isPreparingSpeech = false;
   bool _isListening = false;
   bool _speechSessionActive = false;
+  bool _isGenerating = false;
   Completer<void>? _speechCompletion;
 
   @override
@@ -72,19 +73,6 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
       initialDate: _selectedDate,
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 1),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: AppColors.primary,
-              onPrimary: AppColors.surface,
-              surface: AppColors.surface,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
     if (picked != null) {
       setState(() {
@@ -347,30 +335,39 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
   }
 
   void _generateReport() {
-    if (_isPreparingSpeech || _speechSessionActive) return;
+    if (_isPreparingSpeech || _speechSessionActive || _isGenerating) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final report = widget.store.createReportFromNotes(
-      employeeName: _employeeController.text,
-      outgoingShift: _outgoingShift,
-      incomingShift: _incomingShift,
-      date: _selectedDate,
-      rawNotes: _notesController.text,
-    );
+    setState(() => _isGenerating = true);
+    try {
+      final report = widget.store.createReportFromNotes(
+        employeeName: _employeeController.text,
+        outgoingShift: _outgoingShift,
+        incomingShift: _incomingShift,
+        date: _selectedDate,
+        rawNotes: _notesController.text,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Draft report organized locally from your notes (in memory).',
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Draft report organized locally from your notes (in memory).',
+          ),
         ),
-      ),
-    );
+      );
 
-    widget.onReportCreated(report.id);
+      widget.onReportCreated(report.id);
+    } finally {
+      if (mounted) {
+        setState(() => _isGenerating = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isWide = MediaQuery.sizeOf(context).width >= 680;
 
@@ -399,7 +396,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
             Text(
               'Jot down what happened during your shift so the next team starts ready.',
               style: textTheme.bodyLarge?.copyWith(
-                color: AppColors.textSecondary,
+                color: colors.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -511,7 +508,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                     'Write one note per line. Start lines with Done:, Risk:, or Next: '
                     'to organize them into the draft report.',
                     style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -521,7 +518,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                     maxLines: 14,
                     textCapitalization: TextCapitalization.sentences,
                     style: textTheme.bodyLarge?.copyWith(height: 1.6),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText:
                           'Done: Cleaned steam wands and calibrated grinder #1\n'
                           'Risk: Oat milk is down to 4 cartons\n'
@@ -532,6 +529,17 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
+                        return 'Please enter at least one shift note.';
+                      }
+                      final hasContent = value
+                          .split('\n')
+                          .map(
+                            (line) => line
+                                .replaceFirst(RegExp(r'^\s*[-•*]\s*'), '')
+                                .trim(),
+                          )
+                          .any((line) => line.isNotEmpty);
+                      if (!hasContent) {
                         return 'Please enter at least one shift note.';
                       }
                       return null;
@@ -604,7 +612,10 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                           ],
                         ),
                       FilledButton.icon(
-                        onPressed: _isPreparingSpeech || _speechSessionActive
+                        onPressed:
+                            _isPreparingSpeech ||
+                                _speechSessionActive ||
+                                _isGenerating
                             ? null
                             : _generateReport,
                         icon: const Icon(Icons.article_outlined, size: 19),
@@ -623,7 +634,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                     Text(
                       'Heard so far: $_recognizedWords',
                       style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -640,8 +651,8 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                                 : Icons.info_outline_rounded,
                             size: 18,
                             color: _voiceMessageIsError
-                                ? AppColors.darkClay
-                                : AppColors.deepOlive,
+                                ? colors.error
+                                : colors.secondary,
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
@@ -649,8 +660,8 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                               _voiceMessage!,
                               style: textTheme.bodySmall?.copyWith(
                                 color: _voiceMessageIsError
-                                    ? AppColors.darkClay
-                                    : AppColors.textSecondary,
+                                    ? colors.error
+                                    : colors.onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -664,7 +675,7 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
                     'recognition provider. HandoverAI does not receive or '
                     'store audio.',
                     style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                     ),
                   ),
                 ],
@@ -685,12 +696,12 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
         TextFormField(
           controller: _employeeController,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'e.g. Maya Patel',
             prefixIcon: Icon(
               Icons.person_outline_rounded,
               size: 20,
-              color: AppColors.textMuted,
+              color: AppThemePalette.of(context).textMuted,
             ),
           ),
           validator: (value) {
@@ -714,11 +725,11 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
           onTap: _pickDate,
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           child: InputDecorator(
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               prefixIcon: Icon(
                 Icons.calendar_today_outlined,
                 size: 18,
-                color: AppColors.textMuted,
+                color: AppThemePalette.of(context).textMuted,
               ),
             ),
             child: Text(
@@ -745,14 +756,14 @@ class _CreateHandoverScreenState extends State<CreateHandoverScreen> {
         DropdownButtonFormField<ShiftType>(
           initialValue: value,
           isExpanded: true,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             prefixIcon: Icon(
               Icons.schedule_rounded,
               size: 19,
-              color: AppColors.textMuted,
+              color: AppThemePalette.of(context).textMuted,
             ),
           ),
-          dropdownColor: AppColors.surface,
+          dropdownColor: AppThemePalette.of(context).elevatedSurface,
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           items: [
             for (final shift in ShiftType.values)

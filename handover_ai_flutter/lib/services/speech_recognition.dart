@@ -9,6 +9,7 @@ class SpeechLocale {
 }
 
 abstract interface class SpeechRecognition {
+    
   Future<bool> initialize({
     required void Function(String status) onStatus,
     required void Function(String error) onError,

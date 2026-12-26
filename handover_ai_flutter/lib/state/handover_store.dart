@@ -12,6 +12,7 @@ class HandoverStore extends ChangeNotifier {
   final List<HandoverReport> _reports = [];
   final List<HandoverTask> _tasks = [];
   final Set<String> _savingReports = {};
+  final Set<String> _updatingTasks = {};
   int _nextId = 1;
   bool _isLoading = false;
   String? _loadError;
@@ -42,6 +43,8 @@ class HandoverStore extends ChangeNotifier {
 
   bool isSavingReport(String id) => _savingReports.contains(id);
 
+  bool isUpdatingTask(String id) => _updatingTasks.contains(id);
+
   HandoverReport? reportById(String id) {
     for (final report in _reports) {
       if (report.id == id) return report;
@@ -51,6 +54,17 @@ class HandoverStore extends ChangeNotifier {
 
   List<HandoverTask> tasksForReport(String reportId) =>
       _tasks.where((task) => task.sourceReportId == reportId).toList();
+
+  /// Clears all cached reports and tasks when the authenticated session ends.
+  void clearSessionData() {
+    _reports.clear();
+    _tasks.clear();
+    _savingReports.clear();
+    _updatingTasks.clear();
+    _isLoading = false;
+    _loadError = null;
+    notifyListeners();
+  }
 
   Future<void> refreshFromServer() async {
     if (_isLoading) return;
@@ -78,7 +92,10 @@ class HandoverStore extends ChangeNotifier {
               ? ''
               : reportIds[handoverId] ?? '$handoverId',
           sourceQuote: task.sourceQuote,
-          dueLabel: task.dueAt?.toLocal().toString() ?? '',
+          assignedTo: task.assignedTo?.trim() ?? '',
+          dueLabel: task.dueAt != null
+              ? formatShortDate(task.dueAt!.toLocal())
+              : '',
           serverId: task.id,
         );
       }).toList();
@@ -117,6 +134,12 @@ class HandoverStore extends ChangeNotifier {
       shiftParts.length > 1 ? shiftParts.last.trim() : shiftParts.first.trim(),
     );
 
+    final riskQuotes = <String, String>{
+      for (final risk in record.risks)
+        if (risk.sourceQuote.trim().isNotEmpty)
+          risk.description: risk.sourceQuote.trim(),
+    };
+
     return HandoverReport(
       id: 'handover-${handover.id}',
       employeeName: handover.employeeName,
@@ -127,6 +150,7 @@ class HandoverStore extends ChangeNotifier {
       summary: handover.summary,
       completedItems: _decodeStringList(handover.completedItemsJson),
       risksAndNotes: _decodeStringList(handover.risksJson),
+      riskSourceQuotes: riskQuotes,
       nextShiftInstructions: _decodeStringList(
         handover.nextShiftInstructionsJson,
       ),
@@ -202,17 +226,26 @@ class HandoverStore extends ChangeNotifier {
         ? TaskPriority.medium
         : TaskPriority.low;
 
+    final cleanEmployeeName = employeeName.trim();
+    final summaryActor = cleanEmployeeName.isEmpty
+        ? 'the ${outgoingShift.label.toLowerCase()} shift'
+        : "$cleanEmployeeName's ${outgoingShift.label.toLowerCase()} shift";
+
     final summary = lines.isEmpty
         ? 'No shift notes were entered.'
         : 'Organized ${lines.length} note${lines.length == 1 ? '' : 's'} from '
-              '${employeeName.trim()}\'s ${outgoingShift.label.toLowerCase()} '
-              'shift: ${completed.length} completed, ${pendingLines.length} '
-              'pending, and ${risks.length} flagged '
+              '$summaryActor: ${completed.length} completed, '
+              '${pendingLines.length} pending, and ${risks.length} flagged '
               '${risks.length == 1 ? 'note' : 'notes'}.';
+
+    final riskQuotes = <String, String>{
+      for (final risk in risks)
+        if (risk.source.trim().isNotEmpty) risk.text: risk.source.trim(),
+    };
 
     final report = HandoverReport(
       id: reportId,
-      employeeName: employeeName.trim(),
+      employeeName: cleanEmployeeName,
       outgoingShift: outgoingShift,
       incomingShift: incomingShift,
       date: date,
@@ -220,6 +253,7 @@ class HandoverStore extends ChangeNotifier {
       summary: summary,
       completedItems: completed,
       risksAndNotes: risks.map((risk) => risk.text).toList(),
+      riskSourceQuotes: riskQuotes,
       nextShiftInstructions: nextInstructions,
       priority: reportPriority,
       status: ReportStatus.draft,
@@ -254,6 +288,7 @@ class HandoverStore extends ChangeNotifier {
     required List<String> nextShiftInstructions,
     required TaskPriority priority,
   }) async {
+    if (_savingReports.contains(id)) return;
     final index = _reports.indexWhere((report) => report.id == id);
     if (index == -1) throw StateError('Handover report not found.');
 
@@ -263,25 +298,37 @@ class HandoverStore extends ChangeNotifier {
     final cleanedInstructions = _cleanLines(nextShiftInstructions);
     final cleanSummary = summary.trim();
 
-    if (report.serverId case final serverId?) {
-      await client.handover.updateHandover(
-        serverId,
-        cleanSummary,
-        cleanedCompleted,
-        cleanedRisks,
-        cleanedInstructions,
-        priority.name,
-      );
-    }
-
-    _reports[index] = report.copyWith(
-      summary: cleanSummary,
-      completedItems: cleanedCompleted,
-      risksAndNotes: cleanedRisks,
-      nextShiftInstructions: cleanedInstructions,
-      priority: priority,
-    );
+    _savingReports.add(id);
     notifyListeners();
+    try {
+      if (report.serverId case final serverId?) {
+        await client.handover.updateHandover(
+          serverId,
+          cleanSummary,
+          cleanedCompleted,
+          cleanedRisks,
+          cleanedInstructions,
+          priority.name,
+        );
+      }
+
+      final updatedRiskQuotes = <String, String>{
+        for (final risk in cleanedRisks)
+          risk: ?report.riskSourceQuotes[risk],
+      };
+
+      _reports[index] = report.copyWith(
+        summary: cleanSummary,
+        completedItems: cleanedCompleted,
+        risksAndNotes: cleanedRisks,
+        riskSourceQuotes: updatedRiskQuotes,
+        nextShiftInstructions: cleanedInstructions,
+        priority: priority,
+      );
+    } finally {
+      _savingReports.remove(id);
+      notifyListeners();
+    }
   }
 
   Future<void> approveReport(String id) async {
@@ -323,7 +370,8 @@ class HandoverStore extends ChangeNotifier {
               protocol.HandoverRiskInput(
                 description: risk,
                 severity: report.priority.name,
-                sourceQuote: riskQuotes[risk] ?? '',
+                sourceQuote:
+                    report.riskSourceQuotes[risk] ?? riskQuotes[risk] ?? '',
               ),
           ],
         ),
@@ -357,16 +405,25 @@ class HandoverStore extends ChangeNotifier {
   }
 
   Future<void> updateTaskStatus(String taskId, TaskStatus newStatus) async {
+    if (_updatingTasks.contains(taskId)) return;
     final index = _tasks.indexWhere((task) => task.id == taskId);
     if (index == -1) return;
 
     final task = _tasks[index];
-    if (task.serverId case final serverId?) {
-      await client.handover.updateTaskStatus(serverId, newStatus.name);
-    }
+    if (task.status == newStatus) return;
 
-    _tasks[index] = task.copyWith(status: newStatus);
+    _updatingTasks.add(taskId);
     notifyListeners();
+    try {
+      if (task.serverId case final serverId?) {
+        await client.handover.updateTaskStatus(serverId, newStatus.name);
+      }
+
+      _tasks[index] = task.copyWith(status: newStatus);
+    } finally {
+      _updatingTasks.remove(taskId);
+      notifyListeners();
+    }
   }
 
   Future<void> addTask({
@@ -455,6 +512,7 @@ class HandoverStore extends ChangeNotifier {
     status: task.status,
     sourceReportId: task.sourceReportId,
     sourceQuote: task.sourceQuote,
+    assignedTo: task.assignedTo,
     dueLabel: task.dueLabel,
     serverId: serverId,
   );

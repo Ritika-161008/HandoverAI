@@ -38,6 +38,10 @@ class _TasksScreenState extends State<TasksScreen> {
   Future<void> _updateTaskStatus(String id, TaskStatus status) async {
     try {
       await widget.store.updateTaskStatus(id, status);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Task marked as ${status.label}.')),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -48,6 +52,8 @@ class _TasksScreenState extends State<TasksScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isWide = MediaQuery.sizeOf(context).width >= 680;
 
@@ -88,13 +94,21 @@ class _TasksScreenState extends State<TasksScreen> {
                     Text(
                       '${widget.store.pendingTasksCount} open tasks across recent shifts.',
                       style: textTheme.bodyLarge?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: AppSpacing.sm),
+              IconButton(
+                onPressed: widget.store.isLoading
+                    ? null
+                    : widget.store.refreshFromServer,
+                tooltip: 'Refresh tasks',
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+              const SizedBox(width: AppSpacing.xs),
               FilledButton.icon(
                 onPressed: _showAddTaskDialog,
                 style: AppButtonStyles.secondary(context),
@@ -104,6 +118,26 @@ class _TasksScreenState extends State<TasksScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
+          if (widget.store.isLoading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (widget.store.loadError case final error?) ...[
+            SurfaceCard(
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: colors.error),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(error)),
+                  TextButton(
+                    onPressed: widget.store.refreshFromServer,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -130,9 +164,10 @@ class _TasksScreenState extends State<TasksScreen> {
               SizedBox(
                 width: 210,
                 child: DropdownButtonFormField<TaskPriority?>(
+                  key: ValueKey(_priorityFilter),
                   initialValue: _priorityFilter,
                   isExpanded: true,
-                  dropdownColor: AppColors.surface,
+                  dropdownColor: palette.elevatedSurface,
                   isDense: true,
                   decoration: const InputDecoration(
                     contentPadding: EdgeInsets.symmetric(
@@ -184,7 +219,11 @@ class _TasksScreenState extends State<TasksScreen> {
               children: [
                 for (var i = 0; i < filteredTasks.length; i++) ...[
                   _TaskCard(
+                    key: ValueKey(filteredTasks[i].id),
                     task: filteredTasks[i],
+                    isUpdating: widget.store.isUpdatingTask(
+                      filteredTasks[i].id,
+                    ),
                     onStatusChanged: (status) {
                       unawaited(
                         _updateTaskStatus(filteredTasks[i].id, status),
@@ -215,10 +254,12 @@ class _FilterChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
+    final colors = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(AppSpacing.radiusPill);
 
     return Material(
-      color: selected ? AppColors.textPrimary : AppColors.surface,
+      color: selected ? palette.filterSelectedSurface : colors.surface,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
@@ -228,13 +269,15 @@ class _FilterChipButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: selected ? AppColors.textPrimary : AppColors.border,
+              color: selected ? palette.filterSelectedSurface : palette.border,
             ),
           ),
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected ? AppColors.surface : AppColors.textSecondary,
+              color: selected
+                  ? palette.filterSelectedForeground
+                  : colors.onSurfaceVariant,
             ),
           ),
         ),
@@ -245,15 +288,20 @@ class _FilterChipButton extends StatelessWidget {
 
 class _TaskCard extends StatelessWidget {
   const _TaskCard({
+    super.key,
     required this.task,
+    required this.isUpdating,
     required this.onStatusChanged,
   });
 
   final HandoverTask task;
+  final bool isUpdating;
   final ValueChanged<TaskStatus> onStatusChanged;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isDone = task.status == TaskStatus.completed;
     final isWide = MediaQuery.sizeOf(context).width >= 600;
@@ -266,7 +314,7 @@ class _TaskCard extends StatelessWidget {
           style: textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w500,
             decoration: isDone ? TextDecoration.lineThrough : null,
-            color: isDone ? AppColors.textMuted : AppColors.textPrimary,
+            color: isDone ? palette.textMuted : colors.onSurface,
           ),
         ),
         if (task.sourceQuote.isNotEmpty) ...[
@@ -274,7 +322,7 @@ class _TaskCard extends StatelessWidget {
           Text(
             'Source: “${task.sourceQuote}”',
             style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textMuted,
+              color: palette.textMuted,
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -290,16 +338,39 @@ class _TaskCard extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.schedule_rounded,
+                Icon(
+                  Icons.person_outline_rounded,
                   size: 13,
-                  color: AppColors.textMuted,
+                  color: palette.textMuted,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  task.dueLabel.isEmpty ? 'No deadline set' : task.dueLabel,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textMuted,
+                Flexible(
+                  child: Text(
+                    'Owner: ${task.assignedTo.isEmpty ? 'Not specified' : task.assignedTo}',
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 13,
+                  color: palette.textMuted,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Deadline: ${task.dueLabel.isEmpty ? 'Not specified' : task.dueLabel}',
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                    ),
                   ),
                 ),
               ],
@@ -312,16 +383,17 @@ class _TaskCard extends StatelessWidget {
     final statusControl = SizedBox(
       width: 168,
       child: DropdownButtonFormField<TaskStatus>(
+        key: ValueKey('task-status-${task.id}-${task.status.name}'),
         initialValue: task.status,
         isExpanded: true,
         isDense: true,
-        dropdownColor: AppColors.surface,
+        dropdownColor: palette.elevatedSurface,
         decoration: InputDecoration(
           filled: true,
           fillColor: switch (task.status) {
-            TaskStatus.pending => AppColors.statusPendingBg,
-            TaskStatus.inProgress => AppColors.terracottaTint,
-            TaskStatus.completed => AppColors.sageTint,
+            TaskStatus.pending => palette.statusPendingSurface,
+            TaskStatus.inProgress => palette.terracottaTint,
+            TaskStatus.completed => palette.sageTint,
           },
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
@@ -338,9 +410,9 @@ class _TaskCard extends StatelessWidget {
         ),
         style: textTheme.labelMedium?.copyWith(
           color: switch (task.status) {
-            TaskStatus.pending => AppColors.statusPendingText,
-            TaskStatus.inProgress => AppColors.deepEspresso,
-            TaskStatus.completed => AppColors.deepOlive,
+            TaskStatus.pending => palette.statusPendingForeground,
+            TaskStatus.inProgress => palette.statusInProgressForeground,
+            TaskStatus.completed => palette.statusCompletedForeground,
           },
         ),
         items: [
@@ -353,9 +425,11 @@ class _TaskCard extends StatelessWidget {
               ),
             ),
         ],
-        onChanged: (value) {
-          if (value != null) onStatusChanged(value);
-        },
+        onChanged: isUpdating
+            ? null
+            : (value) {
+                if (value != null) onStatusChanged(value);
+              },
       ),
     );
 
@@ -395,6 +469,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   final _titleController = TextEditingController();
   TaskPriority _priority = TaskPriority.medium;
   TaskCategory _category = TaskCategory.service;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -403,8 +478,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    setState(() => _isSaving = true);
     try {
       await widget.store.addTask(
         title: _titleController.text,
@@ -414,6 +491,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
+      setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not save task: $error')),
       );
@@ -422,6 +500,8 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return AlertDialog(
@@ -462,7 +542,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                         DropdownButtonFormField<TaskPriority>(
                           initialValue: _priority,
                           isExpanded: true,
-                          dropdownColor: AppColors.surface,
+                          dropdownColor: palette.elevatedSurface,
                           items: [
                             for (final priority in TaskPriority.values)
                               DropdownMenuItem(
@@ -489,7 +569,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                         DropdownButtonFormField<TaskCategory>(
                           initialValue: _category,
                           isExpanded: true,
-                          dropdownColor: AppColors.surface,
+                          dropdownColor: palette.elevatedSurface,
                           items: [
                             for (final category in TaskCategory.values)
                               DropdownMenuItem(
@@ -512,7 +592,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
               Text(
                 'No owner or deadline is assigned unless one is added later.',
                 style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -521,12 +601,18 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _save,
-          child: const Text('Add task'),
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Add task'),
         ),
       ],
     );

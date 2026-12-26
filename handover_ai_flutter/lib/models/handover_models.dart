@@ -55,6 +55,7 @@ class HandoverTask {
     required this.status,
     required this.sourceReportId,
     this.sourceQuote = '',
+    this.assignedTo = '',
     this.dueLabel = '',
     this.serverId,
   });
@@ -66,6 +67,7 @@ class HandoverTask {
   final TaskStatus status;
   final String sourceReportId;
   final String sourceQuote;
+  final String assignedTo;
   final String dueLabel;
   final int? serverId;
 
@@ -75,6 +77,7 @@ class HandoverTask {
     TaskCategory? category,
     TaskStatus? status,
     String? sourceQuote,
+    String? assignedTo,
     String? dueLabel,
   }) {
     return HandoverTask(
@@ -85,6 +88,7 @@ class HandoverTask {
       status: status ?? this.status,
       sourceReportId: sourceReportId,
       sourceQuote: sourceQuote ?? this.sourceQuote,
+      assignedTo: assignedTo ?? this.assignedTo,
       dueLabel: dueLabel ?? this.dueLabel,
       serverId: serverId,
     );
@@ -102,6 +106,7 @@ class HandoverReport {
     required this.summary,
     required this.completedItems,
     required this.risksAndNotes,
+    this.riskSourceQuotes = const {},
     required this.nextShiftInstructions,
     required this.priority,
     required this.status,
@@ -119,6 +124,7 @@ class HandoverReport {
   final String summary;
   final List<String> completedItems;
   final List<String> risksAndNotes;
+  final Map<String, String> riskSourceQuotes;
   final List<String> nextShiftInstructions;
   final TaskPriority priority;
   final ReportStatus status;
@@ -138,6 +144,7 @@ class HandoverReport {
     String? summary,
     List<String>? completedItems,
     List<String>? risksAndNotes,
+    Map<String, String>? riskSourceQuotes,
     List<String>? nextShiftInstructions,
     TaskPriority? priority,
     ReportStatus? status,
@@ -155,6 +162,7 @@ class HandoverReport {
       summary: summary ?? this.summary,
       completedItems: completedItems ?? this.completedItems,
       risksAndNotes: risksAndNotes ?? this.risksAndNotes,
+      riskSourceQuotes: riskSourceQuotes ?? this.riskSourceQuotes,
       nextShiftInstructions:
           nextShiftInstructions ?? this.nextShiftInstructions,
       priority: priority ?? this.priority,
