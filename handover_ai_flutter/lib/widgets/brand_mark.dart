@@ -131,12 +131,17 @@ class BrandAppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
+    final isDark = colors.brightness == Brightness.dark;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: onDark
             ? AppColors.softWhite.withValues(alpha: 0.08)
+            : isDark
+            ? palette.surfaceMuted
             : AppColors.deepEspresso,
         borderRadius: BorderRadius.circular(size * 0.28),
         border: onDark
@@ -174,10 +179,12 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final iconSize = compact ? 32.0 : 38.0;
     final wordmarkSize = compact ? 18.0 : 20.0;
-    final handoverColor = onDark ? AppColors.warmIvory : AppColors.deepEspresso;
+    final colors = Theme.of(context).colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final handoverColor = onDark ? AppColors.warmIvory : colors.onSurface;
     final subtitleColor = onDark
         ? AppColors.warmIvory.withValues(alpha: 0.68)
-        : AppColors.textMuted;
+        : colors.onSurfaceVariant;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -203,9 +210,13 @@ class BrandMark extends StatelessWidget {
                       text: 'Handover',
                       style: TextStyle(color: handoverColor),
                     ),
-                    const TextSpan(
+                    TextSpan(
                       text: 'AI',
-                      style: TextStyle(color: AppColors.burntTerracotta),
+                      style: TextStyle(
+                        color: isDark
+                            ? AppColors.dustyPeach
+                            : AppColors.burntTerracotta,
+                      ),
                     ),
                   ],
                 ),

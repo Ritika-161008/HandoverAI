@@ -69,6 +69,10 @@ class HandoverReportScreen extends StatelessWidget {
   ) async {
     try {
       await store.updateTaskStatus(taskId, status);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Task marked as ${status.label}.')),
+      );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -79,6 +83,8 @@ class HandoverReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final linkedTasks = store.tasksForReport(report.id);
     final isWide = MediaQuery.sizeOf(context).width >= 680;
@@ -96,7 +102,7 @@ class HandoverReportScreen extends StatelessWidget {
               icon: const Icon(Icons.arrow_back_rounded, size: 18),
               label: Text(backLabel),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
+                foregroundColor: colors.onSurfaceVariant,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               ),
             ),
@@ -117,8 +123,8 @@ class HandoverReportScreen extends StatelessWidget {
                     if (report.isLocalDraft)
                       PillBadge(
                         label: 'Local draft',
-                        backgroundColor: AppColors.terracottaTint,
-                        foregroundColor: AppColors.darkClay,
+                        backgroundColor: palette.terracottaTint,
+                        foregroundColor: colors.onSurface,
                       ),
                   ],
                 ),
@@ -140,9 +146,10 @@ class HandoverReportScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   '${HandoverStore.restaurantName} · Prepared by '
-                  '${report.employeeName} · ${formatShortDate(report.date)}',
+                  '${report.employeeName.trim().isEmpty ? 'Not specified' : report.employeeName}'
+                  ' · ${formatShortDate(report.date)}',
                   style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -159,18 +166,16 @@ class HandoverReportScreen extends StatelessWidget {
                     if (isApproved)
                       OutlinedButton.icon(
                         onPressed: null,
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.check_circle_rounded,
                           size: 18,
-                          color: AppColors.mutedSage,
+                          color: colors.secondary,
                         ),
                         label: const Text('Approved'),
                         style: OutlinedButton.styleFrom(
-                          disabledForegroundColor: AppColors.deepOlive,
-                          backgroundColor: AppColors.sageTint,
-                          side: BorderSide(
-                            color: AppColors.mutedSage.withValues(alpha: 0.35),
-                          ),
+                          disabledForegroundColor: colors.secondary,
+                          backgroundColor: palette.sageTint,
+                          side: BorderSide(color: palette.infoBorder),
                         ),
                       )
                     else
@@ -211,53 +216,57 @@ class HandoverReportScreen extends StatelessWidget {
             title: 'Summary',
             icon: Icons.notes_rounded,
             child: Text(
-              report.summary,
+              report.summary.trim().isEmpty ? 'Not specified' : report.summary,
               style: textTheme.bodyLarge?.copyWith(
-                color: AppColors.textPrimary,
+                color: report.summary.trim().isEmpty
+                    ? palette.textMuted
+                    : colors.onSurface,
                 height: 1.6,
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           _ReportSectionCard(
-            title: 'Completed items',
+            title: 'Completed work',
             icon: Icons.check_circle_outline_rounded,
-            iconColor: AppColors.sageDark,
+            iconColor: colors.secondary,
             child: report.completedItems.isEmpty
                 ? Text(
-                    'No completed items listed.',
+                    'Not specified — no completed work listed.',
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                     ),
                   )
                 : _BulletedList(
                     items: report.completedItems,
                     bulletIcon: Icons.check_rounded,
-                    bulletColor: AppColors.deepOlive,
-                    bulletBg: AppColors.sageTint,
+                    bulletColor: colors.secondary,
+                    bulletBg: palette.sageTint,
                   ),
           ),
           const SizedBox(height: AppSpacing.md),
           _ReportSectionCard(
             title: 'Pending tasks',
             icon: Icons.checklist_rounded,
-            iconColor: AppColors.primaryDark,
+            iconColor: colors.primary,
             action: TextButton(
               onPressed: onOpenTasks,
               child: const Text('Open Tasks'),
             ),
             child: linkedTasks.isEmpty
                 ? Text(
-                    'No pending tasks attached to this handover.',
+                    'Not specified — no pending tasks attached to this handover.',
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                     ),
                   )
                 : Column(
                     children: [
                       for (var i = 0; i < linkedTasks.length; i++) ...[
                         _ReportTaskRow(
+                          key: ValueKey('report-task-${linkedTasks[i].id}'),
                           task: linkedTasks[i],
+                          isUpdating: store.isUpdatingTask(linkedTasks[i].id),
                           onStatusChanged: (status) {
                             unawaited(
                               _updateTaskStatus(
@@ -276,44 +285,44 @@ class HandoverReportScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _ReportSectionCard(
-            title: 'Risks & important notes',
+            title: 'Risks and issues',
             icon: Icons.priority_high_rounded,
-            iconColor: AppColors.darkClay,
-            backgroundColor: AppColors.softWhite,
+            iconColor: colors.error,
             borderColor: report.risksAndNotes.isNotEmpty
-                ? AppColors.burntTerracotta.withValues(alpha: 0.45)
-                : AppColors.warmBeige,
+                ? colors.error.withValues(alpha: 0.45)
+                : palette.border,
             child: report.risksAndNotes.isEmpty
                 ? Text(
-                    'No risks or alerts flagged.',
+                    'Not specified — no risks or issues flagged.',
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                     ),
                   )
                 : _BulletedList(
                     items: report.risksAndNotes,
+                    sourceQuotes: report.riskSourceQuotes,
                     bulletIcon: Icons.priority_high_rounded,
-                    bulletColor: AppColors.darkClay,
-                    bulletBg: AppColors.darkClayTint,
+                    bulletColor: colors.error,
+                    bulletBg: palette.darkClayTint,
                   ),
           ),
           const SizedBox(height: AppSpacing.md),
           _ReportSectionCard(
             title: 'Next-shift instructions',
             icon: Icons.arrow_forward_rounded,
-            iconColor: AppColors.darkClay,
+            iconColor: colors.primary,
             child: report.nextShiftInstructions.isEmpty
                 ? Text(
-                    'No special instructions for the incoming shift.',
+                    'Not specified — no special instructions for the incoming shift.',
                     style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                     ),
                   )
                 : _BulletedList(
                     items: report.nextShiftInstructions,
                     bulletIcon: Icons.arrow_forward_rounded,
-                    bulletColor: AppColors.darkClay,
-                    bulletBg: AppColors.terracottaTint,
+                    bulletColor: colors.primary,
+                    bulletBg: palette.terracottaTint,
                   ),
           ),
         ],
@@ -327,24 +336,22 @@ class _ReportSectionCard extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.child,
-    this.iconColor = AppColors.textSecondary,
-    this.backgroundColor = AppColors.surface,
-    this.borderColor = AppColors.border,
+    this.iconColor,
+    this.borderColor,
     this.action,
   });
 
   final String title;
   final IconData icon;
-  final Color iconColor;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? iconColor;
+  final Color? borderColor;
   final Widget? action;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return SurfaceCard(
-      backgroundColor: backgroundColor,
       borderColor: borderColor,
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -352,7 +359,7 @@ class _ReportSectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 19, color: iconColor),
+              Icon(icon, size: 19, color: iconColor ?? colors.onSurfaceVariant),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
@@ -377,15 +384,18 @@ class _BulletedList extends StatelessWidget {
     required this.bulletIcon,
     required this.bulletColor,
     required this.bulletBg,
+    this.sourceQuotes = const {},
   });
 
   final List<String> items;
   final IconData bulletIcon;
   final Color bulletColor;
   final Color bulletBg;
+  final Map<String, String> sourceQuotes;
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Column(
@@ -406,9 +416,24 @@ class _BulletedList extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  items[i],
-                  style: textTheme.bodyMedium?.copyWith(height: 1.55),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      items[i],
+                      style: textTheme.bodyMedium?.copyWith(height: 1.55),
+                    ),
+                    if ((sourceQuotes[items[i]] ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Source: “${sourceQuotes[items[i]]}”',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.textMuted,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -422,15 +447,20 @@ class _BulletedList extends StatelessWidget {
 
 class _ReportTaskRow extends StatelessWidget {
   const _ReportTaskRow({
+    super.key,
     required this.task,
+    required this.isUpdating,
     required this.onStatusChanged,
   });
 
   final HandoverTask task;
+  final bool isUpdating;
   final ValueChanged<TaskStatus> onStatusChanged;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isDone = task.status == TaskStatus.completed;
 
@@ -446,7 +476,7 @@ class _ReportTaskRow extends StatelessWidget {
                 style: textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w500,
                   decoration: isDone ? TextDecoration.lineThrough : null,
-                  color: isDone ? AppColors.textMuted : AppColors.textPrimary,
+                  color: isDone ? palette.textMuted : colors.onSurface,
                 ),
               ),
               if (task.sourceQuote.isNotEmpty) ...[
@@ -454,7 +484,7 @@ class _ReportTaskRow extends StatelessWidget {
                 Text(
                   'Source: “${task.sourceQuote}”',
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textMuted,
+                    color: palette.textMuted,
                     fontStyle: FontStyle.italic,
                   ),
                 ),
@@ -463,33 +493,56 @@ class _ReportTaskRow extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PriorityBadge(priority: task.priority),
                   CategoryBadge(category: task.category),
+                  Text(
+                    'Owner: ${task.assignedTo.isEmpty ? 'Not specified' : task.assignedTo}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                    ),
+                  ),
+                  Text(
+                    'Deadline: ${task.dueLabel.isEmpty ? 'Not specified' : task.dueLabel}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textMuted,
+                    ),
+                  ),
                 ],
               ),
             ],
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
-        PopupMenuButton<TaskStatus>(
-          tooltip: 'Update task status',
-          initialValue: task.status,
-          color: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            side: const BorderSide(color: AppColors.border),
+        if (isUpdating)
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        else
+          PopupMenuButton<TaskStatus>(
+            tooltip: 'Update task status',
+            initialValue: task.status,
+            color: palette.elevatedSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              side: BorderSide(color: palette.border),
+            ),
+            onSelected: onStatusChanged,
+            itemBuilder: (context) => [
+              for (final status in TaskStatus.values)
+                PopupMenuItem(
+                  value: status,
+                  child: Text(status.label),
+                ),
+            ],
+            child: TaskStatusBadge(status: task.status),
           ),
-          onSelected: onStatusChanged,
-          itemBuilder: (context) => [
-            for (final status in TaskStatus.values)
-              PopupMenuItem(
-                value: status,
-                child: Text(status.label),
-              ),
-          ],
-          child: TaskStatusBadge(status: task.status),
-        ),
       ],
     );
   }
@@ -511,6 +564,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
   late final TextEditingController _risksController;
   late final TextEditingController _nextController;
   late TaskPriority _priority;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -544,6 +598,8 @@ class _EditReportDialogState extends State<_EditReportDialog> {
       .toList();
 
   Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
     try {
       await widget.store.updateReport(
         id: widget.report.id,
@@ -556,6 +612,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
+      setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not save report changes: $error')),
       );
@@ -564,6 +621,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return AlertDialog(
@@ -579,7 +637,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
               const SizedBox(height: 8),
               DropdownButtonFormField<TaskPriority>(
                 initialValue: _priority,
-                dropdownColor: AppColors.surface,
+                dropdownColor: palette.elevatedSurface,
                 items: [
                   for (final priority in TaskPriority.values)
                     DropdownMenuItem(
@@ -601,7 +659,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Completed items (one per line)',
+                'Completed work (one per line)',
                 style: textTheme.labelMedium,
               ),
               const SizedBox(height: 8),
@@ -612,7 +670,7 @@ class _EditReportDialogState extends State<_EditReportDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Risks & important notes (one per line)',
+                'Risks and issues (one per line)',
                 style: textTheme.labelMedium,
               ),
               const SizedBox(height: 8),
@@ -638,12 +696,18 @@ class _EditReportDialogState extends State<_EditReportDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _save,
-          child: const Text('Save changes'),
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save changes'),
         ),
       ],
     );

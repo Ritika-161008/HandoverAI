@@ -7,16 +7,27 @@ import '../screens/dashboard_screen.dart';
 import '../screens/handover_report_screen.dart';
 import '../screens/history_screen.dart';
 import '../screens/tasks_screen.dart';
+import '../state/app_theme_controller.dart';
 import '../state/handover_store.dart';
 import '../theme/app_theme.dart';
+import 'account_menu.dart';
 import 'brand_mark.dart';
 
 enum AppTab { dashboard, createHandover, tasks, history }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.store});
+  const AppShell({
+    super.key,
+    required this.store,
+    required this.themeController,
+    this.loadProfile,
+    this.onSignOut,
+  });
 
   final HandoverStore store;
+  final AppThemeController themeController;
+  final AccountProfileLoader? loadProfile;
+  final SignOutHandler? onSignOut;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -50,6 +61,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
@@ -61,7 +73,7 @@ class _AppShellState extends State<AppShell> {
 
         if (isDesktop) {
           return Scaffold(
-            backgroundColor: AppColors.warmIvory,
+            backgroundColor: palette.pageBackground,
             body: Row(
               children: [
                 _DesktopSidebar(
@@ -70,6 +82,9 @@ class _AppShellState extends State<AppShell> {
                       : _currentTab,
                   pendingTasksCount: pendingCount,
                   onSelectTab: _selectTab,
+                  themeController: widget.themeController,
+                  loadProfile: widget.loadProfile,
+                  onSignOut: widget.onSignOut,
                 ),
                 Expanded(
                   child: SafeArea(
@@ -86,23 +101,31 @@ class _AppShellState extends State<AppShell> {
         }
 
         return Scaffold(
-          backgroundColor: AppColors.warmIvory,
           appBar: AppBar(
-            backgroundColor: AppColors.softWhite,
             toolbarHeight: 62,
             titleSpacing: 20,
-            shape: const Border(
-              bottom: BorderSide(color: AppColors.warmBeige),
+            shape: Border(
+              bottom: BorderSide(color: palette.border),
             ),
             title: const BrandMark(compact: true),
             actions: [
+              _ThemeToggle(
+                themeController: widget.themeController,
+                compact: true,
+              ),
+              if (widget.onSignOut != null)
+                AccountMenu(
+                  onSignOut: widget.onSignOut!,
+                  loadProfile: widget.loadProfile,
+                  compact: true,
+                ),
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: Center(
                   child: Text(
                     HandoverStore.restaurantName,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textMuted,
+                      color: palette.textMuted,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -118,8 +141,8 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           bottomNavigationBar: Container(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.warmBeige)),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: palette.border)),
             ),
             child: NavigationBar(
               selectedIndex:
@@ -141,15 +164,15 @@ class _AppShellState extends State<AppShell> {
                 NavigationDestination(
                   icon: Badge(
                     isLabelVisible: pendingCount > 0,
-                    backgroundColor: AppColors.burntTerracotta,
-                    textColor: AppColors.softWhite,
+                    backgroundColor: palette.navigationActiveBadgeSurface,
+                    textColor: palette.navigationActiveBadgeForeground,
                     label: Text('$pendingCount'),
                     child: const Icon(Icons.checklist_rounded),
                   ),
                   selectedIcon: Badge(
                     isLabelVisible: pendingCount > 0,
-                    backgroundColor: AppColors.burntTerracotta,
-                    textColor: AppColors.softWhite,
+                    backgroundColor: palette.navigationActiveBadgeSurface,
+                    textColor: palette.navigationActiveBadgeForeground,
                     label: Text('$pendingCount'),
                     child: const Icon(Icons.checklist_rounded),
                   ),
@@ -223,19 +246,26 @@ class _DesktopSidebar extends StatelessWidget {
     required this.currentTab,
     required this.pendingTasksCount,
     required this.onSelectTab,
+    required this.themeController,
+    this.loadProfile,
+    this.onSignOut,
   });
 
   final AppTab currentTab;
   final int pendingTasksCount;
   final ValueChanged<AppTab> onSelectTab;
+  final AppThemeController themeController;
+  final AccountProfileLoader? loadProfile;
+  final SignOutHandler? onSignOut;
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
       width: 252,
-      color: AppColors.deepEspresso,
+      color: palette.navigationSurface,
       child: SafeArea(
         right: false,
         child: Padding(
@@ -249,7 +279,7 @@ class _DesktopSidebar extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Divider(
-                color: AppColors.warmIvory.withValues(alpha: 0.12),
+                color: palette.navigationDivider,
                 height: 1,
               ),
               const SizedBox(height: 24),
@@ -259,7 +289,7 @@ class _DesktopSidebar extends StatelessWidget {
                   'WORKSPACE',
                   style: textTheme.labelSmall?.copyWith(
                     letterSpacing: 1.0,
-                    color: AppColors.warmIvory.withValues(alpha: 0.58),
+                    color: palette.navigationMutedForeground,
                   ),
                 ),
               ),
@@ -297,50 +327,115 @@ class _DesktopSidebar extends StatelessWidget {
                 onTap: () => onSelectTab(AppTab.history),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.softWhite.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(
-                    color: AppColors.warmIvory.withValues(alpha: 0.12),
+              _ThemeToggle(themeController: themeController),
+              const SizedBox(height: 12),
+              if (onSignOut != null)
+                AccountMenu(
+                  onSignOut: onSignOut!,
+                  loadProfile: loadProfile,
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: palette.navigationCardSurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(
+                      color: palette.navigationCardBorder,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: palette.navigationStatusDot,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Account data',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: palette.navigationForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Handover reports and tasks are stored in Serverpod.',
+                        style: textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                          color: palette.navigationCaptionForeground,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.mutedSage,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Account data',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: AppColors.warmIvory,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Handover reports and tasks are stored in Serverpod.',
-                      style: textTheme.bodySmall?.copyWith(
-                        fontSize: 12,
-                        color: AppColors.warmIvory.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeToggle extends StatelessWidget {
+  const _ThemeToggle({required this.themeController, this.compact = false});
+
+  final AppThemeController themeController;
+  final bool compact;
+
+  Future<void> _toggle(BuildContext context) async {
+    final nextMode = themeController.themeMode == ThemeMode.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    try {
+      await themeController.setThemeMode(nextMode);
+    } on Exception {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Theme changed, but could not be saved for the next visit.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
+    final isDark = themeController.themeMode == ThemeMode.dark;
+    final label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    final icon = isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined;
+
+    if (compact) {
+      return IconButton(
+        tooltip: label,
+        onPressed: () => _toggle(context),
+        icon: Icon(icon),
+      );
+    }
+
+    return OutlinedButton.icon(
+      onPressed: () => _toggle(context),
+      icon: Icon(icon, size: 18),
+      label: Text(isDark ? 'Light appearance' : 'Dark appearance'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: palette.navigationForeground,
+        side: BorderSide(color: palette.navigationControlBorder),
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        textStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: palette.navigationForeground,
         ),
       ),
     );
@@ -366,20 +461,19 @@ class _SidebarNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final radius = BorderRadius.circular(AppSpacing.radiusMd);
 
     return Material(
-      color: isSelected
-          ? AppColors.burntTerracotta.withValues(alpha: 0.20)
-          : Colors.transparent,
+      color: isSelected ? palette.navigationActiveSurface : Colors.transparent,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
         hoverColor: isSelected
-            ? AppColors.burntTerracotta.withValues(alpha: 0.24)
-            : AppColors.warmIvory.withValues(alpha: 0.08),
-        splashColor: AppColors.burntTerracotta.withValues(alpha: 0.18),
+            ? palette.navigationActiveHoverSurface
+            : palette.navigationHoverSurface,
+        splashColor: palette.navigationSplashSurface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           child: Row(
@@ -390,7 +484,7 @@ class _SidebarNavItem extends StatelessWidget {
                 width: 3,
                 height: isSelected ? 20 : 0,
                 decoration: BoxDecoration(
-                  color: AppColors.burntTerracotta,
+                  color: palette.primaryAction,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 ),
               ),
@@ -399,8 +493,8 @@ class _SidebarNavItem extends StatelessWidget {
                 isSelected ? selectedIcon : icon,
                 size: 20,
                 color: isSelected
-                    ? AppColors.dustyPeach
-                    : AppColors.warmIvory.withValues(alpha: 0.72),
+                    ? palette.navigationActiveIcon
+                    : palette.navigationIcon,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -408,8 +502,8 @@ class _SidebarNavItem extends StatelessWidget {
                   label,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: isSelected
-                        ? AppColors.warmIvory
-                        : AppColors.warmIvory.withValues(alpha: 0.84),
+                        ? palette.navigationActiveForeground
+                        : palette.navigationInactiveForeground,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
@@ -422,14 +516,16 @@ class _SidebarNavItem extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.burntTerracotta
-                        : AppColors.softWhite.withValues(alpha: 0.14),
+                        ? palette.navigationActiveBadgeSurface
+                        : palette.navigationInactiveBadgeSurface,
                     borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                   ),
                   child: Text(
                     '$badgeCount',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.softWhite,
+                      color: isSelected
+                          ? palette.navigationActiveBadgeForeground
+                          : palette.navigationBadgeForeground,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

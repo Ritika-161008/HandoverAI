@@ -12,25 +12,27 @@ class SurfaceCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(AppSpacing.lg),
     this.onTap,
-    this.backgroundColor = AppColors.softWhite,
-    this.borderColor = AppColors.warmBeige,
+    this.backgroundColor,
+    this.borderColor,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final radius = BorderRadius.circular(AppSpacing.radiusLg);
 
     return Container(
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? colors.surface,
         borderRadius: radius,
-        border: Border.all(color: borderColor),
+        border: Border.all(color: borderColor ?? palette.border),
         boxShadow: AppSpacing.softShadow,
       ),
       child: Material(
@@ -41,8 +43,8 @@ class SurfaceCard extends StatelessWidget {
             : InkWell(
                 onTap: onTap,
                 borderRadius: radius,
-                hoverColor: AppColors.warmBeige.withValues(alpha: 0.35),
-                splashColor: AppColors.dustyPeach.withValues(alpha: 0.25),
+                hoverColor: palette.hoverSurface,
+                splashColor: palette.splashSurface,
                 child: Padding(padding: padding, child: child),
               ),
       ),
@@ -114,7 +116,7 @@ class SectionHeader extends StatelessWidget {
                 Text(
                   subtitle!,
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -200,21 +202,22 @@ class PriorityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final (bg, fg, dot) = switch (priority) {
       TaskPriority.high => (
-        AppColors.darkClayTint,
-        AppColors.darkClay,
-        AppColors.priorityHigh,
+        palette.priorityHighSurface,
+        palette.priorityHighForeground,
+        palette.priorityHighAccent,
       ),
       TaskPriority.medium => (
-        AppColors.terracottaTint,
-        AppColors.deepEspresso,
-        AppColors.priorityMedium,
+        palette.priorityMediumSurface,
+        palette.priorityMediumForeground,
+        palette.priorityMediumAccent,
       ),
       TaskPriority.low => (
-        AppColors.sageTint,
-        AppColors.deepOlive,
-        AppColors.priorityLow,
+        palette.priorityLowSurface,
+        palette.priorityLowForeground,
+        palette.priorityLowAccent,
       ),
     };
 
@@ -241,14 +244,14 @@ class ReportStatusBadge extends StatelessWidget {
       ReportStatus.approved => PillBadge(
         label: 'Approved',
         icon: Icons.check_circle_outline_rounded,
-        backgroundColor: AppColors.sageTint,
-        foregroundColor: AppColors.deepOlive,
+        backgroundColor: AppThemePalette.of(context).sageTint,
+        foregroundColor: AppThemePalette.of(context).statusCompletedForeground,
       ),
-      ReportStatus.draft => const PillBadge(
+      ReportStatus.draft => PillBadge(
         label: 'Draft',
         icon: Icons.edit_note_rounded,
-        backgroundColor: AppColors.statusPendingBg,
-        foregroundColor: AppColors.statusPendingText,
+        backgroundColor: AppThemePalette.of(context).statusPendingSurface,
+        foregroundColor: AppThemePalette.of(context).statusPendingForeground,
       ),
     };
   }
@@ -263,8 +266,8 @@ class CategoryBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return PillBadge(
       label: category.label,
-      backgroundColor: AppColors.beigeTint,
-      foregroundColor: AppColors.deepEspresso,
+      backgroundColor: AppThemePalette.of(context).categorySurface,
+      foregroundColor: Theme.of(context).colorScheme.onSurface,
     );
   }
 }
@@ -280,20 +283,21 @@ class TaskStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final (bg, fg, icon) = switch (status) {
       TaskStatus.pending => (
-        AppColors.statusPendingBg,
-        AppColors.statusPendingText,
+        palette.statusPendingSurface,
+        palette.statusPendingForeground,
         Icons.radio_button_unchecked_rounded,
       ),
       TaskStatus.inProgress => (
-        AppColors.terracottaTint,
-        AppColors.deepEspresso,
+        palette.terracottaTint,
+        palette.statusInProgressForeground,
         Icons.timelapse_rounded,
       ),
       TaskStatus.completed => (
-        AppColors.sageTint,
-        AppColors.deepOlive,
+        palette.sageTint,
+        palette.statusCompletedForeground,
         Icons.check_circle_outline_rounded,
       ),
     };
@@ -315,22 +319,24 @@ class PreviewNoticeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.softSage.withValues(alpha: 0.35),
+        color: palette.infoSurface,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.mutedSage.withValues(alpha: 0.32)),
+        border: Border.all(color: palette.infoBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
             child: Icon(
               Icons.info_outline_rounded,
               size: 16,
-              color: AppColors.deepOlive,
+              color: colors.secondary,
             ),
           ),
           const SizedBox(width: 10),
@@ -338,7 +344,7 @@ class PreviewNoticeBanner extends StatelessWidget {
             child: Text(
               message,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.deepOlive,
+                color: colors.onSurface,
                 height: 1.45,
               ),
             ),
@@ -366,6 +372,7 @@ class EmptyStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final palette = AppThemePalette.of(context);
 
     return SurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
@@ -377,10 +384,10 @@ class EmptyStateCard extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: AppColors.warmBeige.withValues(alpha: 0.65),
+                color: palette.emptyIconSurface,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               ),
-              child: Icon(icon, color: AppColors.deepEspresso, size: 22),
+              child: Icon(icon, color: palette.emptyIconForeground, size: 22),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(

@@ -36,6 +36,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isWide = MediaQuery.sizeOf(context).width >= 680;
     final query = _searchController.text.trim().toLowerCase();
@@ -86,14 +88,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     Text(
                       'Previous shift handovers for ${HandoverStore.restaurantName}.',
                       style: textTheme.bodyLarge?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
+              IconButton(
+                onPressed: widget.store.isLoading
+                    ? null
+                    : widget.store.refreshFromServer,
+                tooltip: 'Refresh history',
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
               if (isWide) ...[
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: AppSpacing.xs),
                 FilledButton.icon(
                   onPressed: widget.onCreateHandover,
                   icon: const Icon(Icons.add_rounded, size: 18),
@@ -111,7 +121,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             SurfaceCard(
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, color: AppColors.darkClay),
+                  Icon(Icons.error_outline, color: colors.error),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(child: Text(error)),
                   TextButton(
@@ -128,10 +138,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'Search by employee or shift notes',
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
-                color: AppColors.textMuted,
+                color: palette.textMuted,
               ),
               suffixIcon: _searchController.text.isEmpty
                   ? null
@@ -212,10 +222,12 @@ class _ShiftFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
+    final colors = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(AppSpacing.radiusPill);
 
     return Material(
-      color: selected ? AppColors.textPrimary : AppColors.surface,
+      color: selected ? palette.filterSelectedSurface : colors.surface,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
@@ -225,13 +237,15 @@ class _ShiftFilterPill extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: selected ? AppColors.textPrimary : AppColors.border,
+              color: selected ? palette.filterSelectedSurface : palette.border,
             ),
           ),
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected ? AppColors.surface : AppColors.textSecondary,
+              color: selected
+                  ? palette.filterSelectedForeground
+                  : colors.onSurfaceVariant,
             ),
           ),
         ),
@@ -251,6 +265,8 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isWide = MediaQuery.sizeOf(context).width >= 640;
 
@@ -272,14 +288,15 @@ class _HistoryTile extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '${formatShortDate(report.date)} · ${report.employeeName}',
-          style: textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+          '${formatShortDate(report.date)} · '
+          '${report.employeeName.trim().isEmpty ? 'Not specified' : report.employeeName}',
+          style: textTheme.bodySmall?.copyWith(color: palette.textMuted),
         ),
         const SizedBox(height: 8),
         Text(
-          report.summary,
+          report.summary.trim().isEmpty ? 'Not specified' : report.summary,
           style: textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
+            color: colors.onSurfaceVariant,
           ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

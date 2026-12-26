@@ -46,8 +46,13 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final reports = store.reports;
+    final approvedReports = reports
+        .where((report) => !report.isLocalDraft)
+        .toList();
     final latestReports = reports.take(3).toList();
     final pendingTasks = store.tasks
         .where((t) => t.status != TaskStatus.completed)
@@ -65,20 +70,40 @@ class DashboardScreen extends StatelessWidget {
             onCreateHandover: onCreateHandover,
           ),
           const SizedBox(height: AppSpacing.lg),
-          PreviewNoticeBanner(
-            message:
-                store.loadError ??
-                'Approved handovers and tasks are saved to your Serverpod account. '
-                    'Notes are organized with a transparent rule-based parser.',
-          ),
+          if (store.isLoading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (store.loadError case final error?) ...[
+            SurfaceCard(
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: colors.error),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(error)),
+                  TextButton(
+                    onPressed: store.refreshFromServer,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ] else ...[
+            const PreviewNoticeBanner(
+              message:
+                  'Approved handovers and tasks are saved to your Serverpod account. '
+                  'Notes are organized with a transparent rule-based parser.',
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
           _CompactSummaryRow(
             isWide: isWide,
             pendingCount: store.pendingTasksCount,
             highPriorityCount: store.highPriorityPendingCount,
             handoversCount: store.recentHandoversCount,
-            latestShiftLabel: reports.isNotEmpty
-                ? reports.first.shiftTransitionLabel
+            latestShiftLabel: approvedReports.isNotEmpty
+                ? approvedReports.first.shiftTransitionLabel
                 : 'No shifts logged yet',
             onTapTasks: onOpenTasks,
             onTapHistory: onOpenHistory,
@@ -87,11 +112,21 @@ class DashboardScreen extends StatelessWidget {
           SectionHeader(
             title: 'Latest handovers',
             subtitle: 'Review recent shift notes before the next service.',
-            action: TextButton.icon(
-              onPressed: onOpenHistory,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-              label: const Text('View all'),
-              iconAlignment: IconAlignment.end,
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: store.isLoading ? null : store.refreshFromServer,
+                  tooltip: 'Refresh from server',
+                  icon: const Icon(Icons.refresh_rounded, size: 19),
+                ),
+                TextButton.icon(
+                  onPressed: onOpenHistory,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  label: const Text('View all'),
+                  iconAlignment: IconAlignment.end,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -138,6 +173,7 @@ class DashboardScreen extends StatelessWidget {
                   for (var i = 0; i < pendingTasks.length; i++) ...[
                     _QuickTaskRow(
                       task: pendingTasks[i],
+                      isUpdating: store.isUpdatingTask(pendingTasks[i].id),
                       onToggleDone: () {
                         unawaited(
                           _completeTask(context, pendingTasks[i]),
@@ -162,7 +198,7 @@ class DashboardScreen extends StatelessWidget {
                 child: Text(
                   'The Daily Brew · HandoverAI',
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textMuted,
+                    color: palette.textMuted,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -186,6 +222,7 @@ class _WelcomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     final titleBlock = Column(
@@ -199,7 +236,7 @@ class _WelcomeHeader extends StatelessWidget {
             Text(
               HandoverStore.restaurantName.toUpperCase(),
               style: textTheme.labelSmall?.copyWith(
-                color: AppColors.darkClay,
+                color: colors.primary,
                 letterSpacing: 1.2,
                 fontWeight: FontWeight.w700,
               ),
@@ -214,7 +251,9 @@ class _WelcomeHeader extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           kBrandTagline,
-          style: textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
+          style: textTheme.bodyLarge?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -271,10 +310,12 @@ class _CompactSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final tasksCard = _SummaryCard(
       icon: Icons.checklist_rounded,
-      iconBackground: AppColors.sageTint,
-      iconColor: AppColors.deepOlive,
+      iconBackground: palette.sageTint,
+      iconColor: colors.secondary,
       label: 'Pending tasks',
       value: '$pendingCount',
       detail: highPriorityCount > 0
@@ -285,8 +326,8 @@ class _CompactSummaryRow extends StatelessWidget {
 
     final handoversCard = _SummaryCard(
       icon: Icons.description_outlined,
-      iconBackground: AppColors.terracottaTint,
-      iconColor: AppColors.darkClay,
+      iconBackground: palette.terracottaTint,
+      iconColor: colors.primary,
       label: 'Recent handovers',
       value: '$handoversCount',
       detail: 'Latest: $latestShiftLabel',
@@ -334,6 +375,8 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return SurfaceCard(
@@ -358,7 +401,7 @@ class _SummaryCard extends StatelessWidget {
                 Text(
                   label,
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -378,7 +421,7 @@ class _SummaryCard extends StatelessWidget {
                       child: Text(
                         detail,
                         style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.textMuted,
+                          color: palette.textMuted,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -389,10 +432,10 @@ class _SummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          const Icon(
+          Icon(
             Icons.chevron_right_rounded,
             size: 20,
-            color: AppColors.textMuted,
+            color: palette.textMuted,
           ),
         ],
       ),
@@ -411,6 +454,8 @@ class _LatestHandoverTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
+    final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return SurfaceCard(
@@ -432,29 +477,36 @@ class _LatestHandoverTile extends StatelessWidget {
                       style: textTheme.titleMedium,
                     ),
                     ReportStatusBadge(status: report.status),
+                    if (report.isLocalDraft)
+                      PillBadge(
+                        label: 'Local draft',
+                        backgroundColor: palette.terracottaTint,
+                        foregroundColor: colors.onSurface,
+                      ),
                     if (report.priority == TaskPriority.high)
                       PriorityBadge(priority: report.priority),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
-                color: AppColors.textMuted,
+                color: palette.textMuted,
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            '${report.employeeName} · ${formatRelativeDay(report.date)}',
-            style: textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+            '${report.employeeName.trim().isEmpty ? 'Not specified' : report.employeeName}'
+            ' · ${formatRelativeDay(report.date)}',
+            style: textTheme.bodySmall?.copyWith(color: palette.textMuted),
           ),
           const SizedBox(height: 8),
           Text(
-            report.summary,
+            report.summary.trim().isEmpty ? 'Not specified' : report.summary,
             style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -468,16 +520,19 @@ class _LatestHandoverTile extends StatelessWidget {
 class _QuickTaskRow extends StatelessWidget {
   const _QuickTaskRow({
     required this.task,
+    required this.isUpdating,
     required this.onToggleDone,
     required this.onTap,
   });
 
   final HandoverTask task;
+  final bool isUpdating;
   final VoidCallback onToggleDone;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppThemePalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final showInlinePriority = MediaQuery.sizeOf(context).width >= 560;
 
@@ -487,15 +542,25 @@ class _QuickTaskRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            IconButton(
-              onPressed: onToggleDone,
-              tooltip: 'Mark as completed',
-              icon: const Icon(
-                Icons.radio_button_unchecked_rounded,
-                color: AppColors.textMuted,
-                size: 20,
+            if (isUpdating)
+              const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              IconButton(
+                onPressed: onToggleDone,
+                tooltip: 'Mark as completed',
+                icon: Icon(
+                  Icons.radio_button_unchecked_rounded,
+                  color: palette.textMuted,
+                  size: 20,
+                ),
               ),
-            ),
             const SizedBox(width: 4),
             Expanded(
               child: Column(
@@ -512,9 +577,15 @@ class _QuickTaskRow extends StatelessWidget {
                         PriorityBadge(priority: task.priority),
                       CategoryBadge(category: task.category),
                       Text(
-                        task.dueLabel,
+                        'Owner: ${task.assignedTo.isEmpty ? 'Not specified' : task.assignedTo}',
                         style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.textMuted,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                      Text(
+                        'Deadline: ${task.dueLabel.isEmpty ? 'Not specified' : task.dueLabel}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: palette.textMuted,
                         ),
                       ),
                     ],
